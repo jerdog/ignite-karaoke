@@ -16,7 +16,7 @@ type C = Context<{ Bindings: Env }>;
 const notFound = (c: C) => c.json({ error: "not_found" }, 404);
 const badRequest = (c: C, error: string) => c.json({ error }, 400);
 
-async function readJson(c: C): Promise<unknown | undefined> {
+export async function readJson(c: C): Promise<unknown | undefined> {
   const ct = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (ct !== "application/json") return undefined;
   try {
@@ -41,7 +41,7 @@ const LOGO_MAGIC: Record<string, (b: Uint8Array) => boolean> = {
   "image/webp": (b) => [..."RIFF"].every((ch, i) => b[i] === ch.charCodeAt(0)) && [..."WEBP"].every((ch, i) => b[8 + i] === ch.charCodeAt(0)),
 };
 
-const isUnique = (err: unknown) => /UNIQUE/i.test(err instanceof Error ? `${err.message} ${String(err.cause ?? "")}` : String(err));
+export const isUnique = (err: unknown) => /UNIQUE/i.test(err instanceof Error ? `${err.message} ${String(err.cause ?? "")}` : String(err));
 
 export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
   const r = new Hono<{ Bindings: Env }>();

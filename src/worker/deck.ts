@@ -1,0 +1,80 @@
+import { LIMITS, type DeckError, type DeckKind, type DeckResponse, type Talk } from "../shared/types";
+import { backupSuggestions } from "./ai/backup";
+import { getEvent } from "./db/events";
+import { getPhotoSet, savePhotoSet } from "./db/photos";
+import { listPresenters } from "./db/presenters";
+import { assignRandomUnassigned, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
+import type { Env } from "./env";
+import { isUnique } from "./routes/admin";
+import { UnsplashError, fetchDeckPhotos } from "./unsplash";
+
+
+/** Returns the presenter's talk, drawing one if needed. null means the presenter isn't in the event. */
+export async function launchPresenter(env: Env, eventId: string, presenterId: string): Promise<Talk | null> {
+  const event = await getEvent(env.DB, eventId);
+  if (!event) return null;
+  if (!(await listPresenters(env.DB, eventId)).some((p) => p.id === presenterId)) return null;
+
+  const existing = await findTalkByPresenter(env.DB, eventId, presenterId);
+  if (existing) return existing;
+  try {
+    const assigned = await assignRandomUnassigned(env.DB, eventId, presenterId);
+    if (assigned) return assigned;
+    const used = new Set((await listTalks(env.DB, eventId)).map((t) => t.title));
+    const [s] = backupSuggestions(event.topics, 1, used);
+    return await createTalk(env.DB, eventId, { title: s.title, searchTerms: s.searchTerms, source: "backup", presenterId });
+  } catch (err) {
+    if (!isUnique(err)) throw err;
+    const raced = await findTalkByPresenter(env.DB, eventId, presenterId);
+    if (raced) return raced;
+    throw err;
+  }
+}
+
+export async function getDeck(
+  env: Env,
+  fetchFn: typeof fetch,
+  eventId: string,
+  talkId: string,
+  source: "auto" | "prefetched",
+): Promise<DeckResponse | DeckError | null> {
+  const event = await getEvent(env.DB, eventId);
+  const talk = event ? await getTalk(env.DB, eventId, talkId) : null;
+  if (!event || !talk) return null;
+
+  const prefetched = await getPhotoSet(env.DB, talk.id, "prefetched");
+  const respond = (kind: DeckKind, photos: DeckResponse["photos"]): DeckResponse => ({
+    talkId: talk.id,
+    title: talk.title,
+    slideCount: event.slideCount,
+    delaySeconds: event.delaySeconds,
+    source: kind,
+    photos,
+    backupAvailable: kind === "live" && prefetched !== null,
+  });
+
+  if ((source === "prefetched" || event.mode === "prefetched") && prefetched) return respond("prefetched", prefetched);
+
+  const stored = await getPhotoSet(env.DB, talk.id, "live");
+  if (stored) return respond("live", stored);
+
+  const fail = (error: DeckError["error"]): DeckError => ({ error, backupAvailable: prefetched !== null });
+  try {
+    const photos = await fetchDeckPhotos({
+      fetchFn,
+      accessKey: env.ACCESS_KEY,
+      appName: env.UNSPLASH_APP_NAME ?? "ignite_karaoke",
+      terms: talk.searchTerms,
+      count: event.slideCount + LIMITS.spares,
+      contentFilter: event.contentFilter,
+    });
+    if (photos.length === 0) return fail("not_enough_photos");
+    // A concurrent first call may have saved already; never overwrite a stored set.
+    const raced = await getPhotoSet(env.DB, talk.id, "live");
+    if (raced) return respond("live", raced);
+    await savePhotoSet(env.DB, talk.id, "live", photos);
+    return respond("live", photos);
+  } catch (err) {
+    return fail(err instanceof UnsplashError ? err.code : "unsplash_unavailable");
+  }
+}
