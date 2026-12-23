@@ -26,7 +26,13 @@
       // Do NOT set them in the dashboard: `wrangler deploy` overwrites dashboard plain vars.
       // Until both are set, hosted /admin returns 403.
       // Secrets (ACCESS_KEY, AI keys) go through `wrangler secret put <NAME> --env production`.
+      // This Access app ("A Worker's production and preview URLs") covers production and Previews,
+      // so previews.vars below uses the same values. Forking? Use your own team and AUD.
       "name": "ignite-karaoke",
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "bluedogdev",
+        "ACCESS_AUD": "dde311b0d9f8f14b9b276b82d1648ad0f346884882bc9867e3ebf17a187bcfe6"
+      },
       "d1_databases": [
         {
           "binding": "DB",
