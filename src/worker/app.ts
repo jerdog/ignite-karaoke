@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { adminGuard } from "./access";
 import { sameOriginGuard } from "./csrf";
 import type { DeckPoll } from "./deck";
@@ -20,5 +20,13 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
   app.route("/api/admin", adminRoutes(deps.fetchFn));
   app.use("/api/public/*", sameOriginGuard());
   app.route("/api/public", publicRoutes(deps.fetchFn, deps.deckPoll));
+
+  // SPA-style page routes: each maps to its built index.html in the assets bundle.
+  const page = (asset: string) => (c: Context<{ Bindings: Env }>) =>
+    c.env.ASSETS.fetch(new Request(new URL(asset, c.req.url)));
+  app.get("/admin", page("/admin/"));
+  app.get("/admin/*", page("/admin/"));
+  app.get("/show/:eventId", page("/show/"));
+  app.get("/play/:eventId/:talkId", page("/play/"));
   return app;
 }
