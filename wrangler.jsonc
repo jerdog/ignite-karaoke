@@ -1,0 +1,71 @@
+// Top-level config = LOCAL dev (`npm run dev`, `npm run db:migrate:local`). No Cloudflare
+// login needed; D1 is a local SQLite file, so "database_id" is just a placeholder.
+// `env.production` = HOSTED (`npm run deploy`). See README "Hosting on Cloudflare".
+{
+  "name": "ignite-karaoke",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ignite-karaoke",
+      "database_id": "local-only",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/admin*", "/show/*", "/play/*"]
+  },
+  "env": {
+    "production": {
+      // Admin auth when hosted: add ACCESS_TEAM_DOMAIN and ACCESS_AUD here as plain vars, e.g.
+      //   "vars": { "ACCESS_TEAM_DOMAIN": "myteam", "ACCESS_AUD": "<Access application AUD tag>" }
+      // UNSPLASH_APP_NAME (your Unsplash application's name, used in the attribution UTM) goes in the same "vars".
+      // Do NOT set them in the dashboard: `wrangler deploy` overwrites dashboard plain vars.
+      // Until both are set, hosted /admin returns 403.
+      // Secrets (ACCESS_KEY, AI keys) go through `wrangler secret put <NAME> --env production`.
+      "name": "ignite-karaoke",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ignite-karaoke",
+          // Forking? Replace with the id printed by `wrangler d1 create ignite-karaoke`.
+          "database_id": "b8d13d9f-f487-4fa2-bcd1-4afa855fe315",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "assets": {
+        "directory": "./dist/client",
+        "binding": "ASSETS",
+        "run_worker_first": ["/api/*", "/admin*", "/show/*", "/play/*"]
+      },
+      // Workers AI is available only on the hosted deployment.
+      "ai": { "binding": "AI" },
+      // Branch Previews (`npm run deploy:preview`, Workers Builds preview command). Previews inherit
+      // nothing from production, so every binding is repeated here, pointed at a separate preview
+      // database so a PR can never touch real event data. Keep this database in sync with
+      // wrangler.preview-migrations.jsonc.
+      // Previews sit behind the account's Previews Access app, so the Worker verifies that app's
+      // tokens. ACCESS_AUD is the `kid` in the Access login redirect for any preview URL.
+      // Forking? Use your own team and AUD, or remove "vars" (preview /admin then returns 403).
+      "previews": {
+        "vars": {
+          "ACCESS_TEAM_DOMAIN": "bluedogdev",
+          "ACCESS_AUD": "dde311b0d9f8f14b9b276b82d1648ad0f346884882bc9867e3ebf17a187bcfe6"
+        },
+        "d1_databases": [
+          {
+            "binding": "DB",
+            "database_name": "ignite-karaoke-preview",
+            // Forking? Replace with the id printed by `wrangler d1 create ignite-karaoke-preview`.
+            "database_id": "7374db6f-9840-40ac-80b6-d669ffe74dd6",
+            "migrations_dir": "migrations"
+          }
+        ],
+        "ai": { "binding": "AI" }
+      }
+    }
+  }
+}

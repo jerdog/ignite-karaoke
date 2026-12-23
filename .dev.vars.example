@@ -1,0 +1,6 @@
+ACCESS_KEY=
+# ANTHROPIC_API_KEY=
+# OPENAI_API_KEY=
+# GEMINI_API_KEY=
+# Your Unsplash application's name, used in the attribution UTM (utm_source).
+UNSPLASH_APP_NAME=ignite_karaoke

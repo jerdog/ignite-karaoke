@@ -1,0 +1,13 @@
+// Used only to apply D1 migrations to the shared Preview database (`npm run deploy:preview`).
+// Must point at the same database as env.production.previews.d1_databases in wrangler.jsonc.
+{
+  "name": "ignite-karaoke-preview-migrations",
+  "d1_databases": [
+    {
+      "binding": "PREVIEW_DB",
+      "database_name": "ignite-karaoke-preview",
+      "database_id": "7374db6f-9840-40ac-80b6-d669ffe74dd6",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
