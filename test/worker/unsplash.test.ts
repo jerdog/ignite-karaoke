@@ -54,6 +54,25 @@ describe("fetchDeckPhotos", () => {
     expect(new Set(photos.map((p) => p.unsplashId)).size).toBe(25);
   });
 
+  it("skips excluded ids and over-asks to make up for them", async () => {
+    const { fetchFn, calls } = stub(() => json(batch("a", 30)));
+    const exclude = new Set(["a0", "a1", "a2"]);
+    const photos = await fetchDeckPhotos({ ...base, fetchFn, terms: ["x"], count: 25, exclude });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain("count=28");
+    expect(photos).toHaveLength(25);
+    expect(photos.some((p) => exclude.has(p.unsplashId))).toBe(false);
+  });
+
+  it("tops up from the next term when exclusions thin a batch", async () => {
+    const { fetchFn, calls } = stub((_u, n) => (n === 1 ? json(batch("a", 25)) : json(batch("b", 25))));
+    const exclude = new Set(Array.from({ length: 10 }, (_, i) => `a${i}`));
+    const photos = await fetchDeckPhotos({ ...base, fetchFn, terms: ["one", "two"], count: 25, exclude });
+    expect(calls).toHaveLength(2);
+    expect(photos).toHaveLength(25);
+    expect(photos.some((p) => exclude.has(p.unsplashId))).toBe(false);
+  });
+
   it("skips empty and duplicate terms", async () => {
     const { fetchFn, calls } = stub(() => json(batch("a", 25)));
     await fetchDeckPhotos({ ...base, fetchFn, terms: ["", "dup", "dup"], count: 25 });

@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { LIMITS, type DeckKind, type EventDetail, type Photo, type TalkSource } from "../../shared/types";
 import { availableProviders, generateSuggestions } from "../ai/registry";
 import { createEvent, deleteEvent, getEvent, listEvents, setLogo, updateEvent } from "../db/events";
-import { clearPhotoSet, getPhotoSet, replacePhotoAt, savePhotoSet } from "../db/photos";
+import { clearPhotoSet, getPhotoSet, listEventPhotoIds, replacePhotoAt, savePhotoSet } from "../db/photos";
 import { listPresenters, replacePresenters } from "../db/presenters";
 import { finishLiveFetch, createTalk, deleteTalk, getTalk, listTalks, updateTalk } from "../db/talks";
 import type { Env } from "../env";
@@ -47,9 +47,11 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
   const r = new Hono<{ Bindings: Env }>();
   const appName = (c: C) => c.env.UNSPLASH_APP_NAME ?? "ignite_karaoke";
 
-  async function fetchPhotos(c: C, terms: string[], count: number, contentFilter: "low" | "high"): Promise<Photo[] | Response> {
+  async function fetchPhotos(
+    c: C, terms: string[], count: number, contentFilter: "low" | "high", exclude: ReadonlySet<string>,
+  ): Promise<Photo[] | Response> {
     try {
-      return await fetchDeckPhotos({ fetchFn, accessKey: c.env.ACCESS_KEY, appName: appName(c), terms, count, contentFilter });
+      return await fetchDeckPhotos({ fetchFn, accessKey: c.env.ACCESS_KEY, appName: appName(c), terms, count, contentFilter, exclude });
     } catch (err) {
       const code = err instanceof UnsplashError ? err.code : "unsplash_unavailable";
       return c.json({ error: code }, 502);
@@ -194,7 +196,8 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
     const event = await getEvent(c.env.DB, c.req.param("id"));
     const talk = event && (await getTalk(c.env.DB, event.id, c.req.param("talkId")));
     if (!event || !talk) return notFound(c);
-    const photos = await fetchPhotos(c, talk.searchTerms, event.slideCount + LIMITS.spares, event.contentFilter);
+    const exclude = await listEventPhotoIds(c.env.DB, event.id, { talkId: talk.id, kind: "prefetched" });
+    const photos = await fetchPhotos(c, talk.searchTerms, event.slideCount + LIMITS.spares, event.contentFilter, exclude);
     if (photos instanceof Response) return photos;
     await savePhotoSet(c.env.DB, talk.id, "prefetched", photos);
     return c.json(photos);
@@ -209,7 +212,8 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
     const raw = c.req.param("position");
     const position = /^\d+$/.test(raw) ? Number(raw) : -1;
     if (position < 0 || position >= set.length) return badRequest(c, "position out of range");
-    const fetched = await fetchPhotos(c, talk.searchTerms, 1, event.contentFilter);
+    // Exclude everything in the event, this deck included, so a swap never brings back a duplicate.
+    const fetched = await fetchPhotos(c, talk.searchTerms, 1, event.contentFilter, await listEventPhotoIds(c.env.DB, event.id));
     if (fetched instanceof Response) return fetched;
     if (fetched.length === 0) return c.json({ error: "not_enough_photos" }, 502);
     await replacePhotoAt(c.env.DB, talk.id, "prefetched", position, fetched[0]);

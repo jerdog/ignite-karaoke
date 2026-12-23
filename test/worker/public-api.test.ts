@@ -142,6 +142,22 @@ describe("deck", () => {
     expect(d1.source).toBe("live");
   });
 
+  it("never reuses a photo another talk in the event already has", async () => {
+    const { ev } = await setup();
+    const a = await createTalk(env.DB, ev.id, { title: "A", searchTerms: ["a"], source: "manual" });
+    const b = await createTalk(env.DB, ev.id, { title: "B", searchTerms: ["a"], source: "manual" });
+    // Talk A already holds the next ids the stub will hand out.
+    const taken = Array.from({ length: 5 }, (_, i) => counter + 1 + i);
+    await savePhotoSet(env.DB, a.id, "live", taken.map((i) => ({
+      unsplashId: `p${i}`, url: `https://img/${i}`, photographerName: "U", photographerUrl: "https://unsplash.com/@u",
+      downloadLocation: `https://api.unsplash.com/dl/${i}`, alt: null,
+    })));
+    const d = (await (await call(`/events/${ev.id}/talks/${b.id}/deck`)).json()) as { photos: { unsplashId: string }[] };
+    expect(d.photos).toHaveLength(25);
+    const ids = new Set(taken.map((i) => `p${i}`));
+    expect(d.photos.some((p) => ids.has(p.unsplashId))).toBe(false);
+  });
+
   it("502s on unsplash failure and falls back to prefetched", async () => {
     const { ev } = await setup();
     const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });

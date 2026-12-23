@@ -42,15 +42,20 @@ export async function fetchDeckPhotos(opts: {
   count: number;
   contentFilter: ContentFilter;
   signal?: AbortSignal;
+  /** Unsplash ids already used elsewhere (e.g. other talks in the event); never returned. */
+  exclude?: ReadonlySet<string>;
 }): Promise<Photo[]> {
   const { fetchFn, accessKey, appName, count, contentFilter, signal } = opts;
+  const exclude = opts.exclude ?? new Set<string>();
   const queries = [...new Set([...opts.terms, "funny"].map((t) => t.trim()).filter(Boolean))];
   const photos: Photo[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(exclude);
 
   for (const query of queries) {
     if (photos.length >= count) break;
-    const n = Math.min(LIMITS.unsplashMaxCount, count - photos.length);
+    // The rate limit is per request, not per photo, so over-ask by the excluded count to
+    // make up for hits we'll skip.
+    const n = Math.min(LIMITS.unsplashMaxCount, count - photos.length + exclude.size);
     const url =
       `${API}/photos/random?query=${encodeURIComponent(query)}&count=${n}` +
       `&orientation=landscape&content_filter=${contentFilter}`;
