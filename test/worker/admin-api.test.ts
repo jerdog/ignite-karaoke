@@ -8,11 +8,13 @@ import { replacePresenters } from "../../src/worker/db/presenters";
 let counter = 0;
 const seen: string[] = [];
 let failStatus: number | null = null;
+let emptyResults = false;
 
 const stub: typeof fetch = async (input) => {
   const url = String(input);
   seen.push(url);
   if (failStatus) return new Response("{}", { status: failStatus });
+  if (emptyResults) return new Response("[]", { status: 200 });
   const n = Number(new URL(url).searchParams.get("count") ?? "1");
   const photos = Array.from({ length: n }, () => {
     const i = ++counter;
@@ -28,7 +30,7 @@ const app = createApp({ fetchFn: stub });
 const call = (path: string, init?: RequestInit, host = "localhost") => app.request(`http://${host}/api/admin${path}`, init, env);
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-beforeEach(() => { failStatus = null; seen.length = 0; });
+beforeEach(() => { emptyResults = false; failStatus = null; seen.length = 0; });
 
 describe("admin events", () => {
   it("create -> get -> patch -> get round trip", async () => {
@@ -169,5 +171,18 @@ describe("admin decks", () => {
     expect((await call(`${base}/decks/bogus`, { method: "DELETE" })).status).toBe(400);
     expect((await call(`${base}/decks/prefetched`, { method: "DELETE" })).status).toBe(204);
     expect(await getPhotoSet(env.DB, t.id, "prefetched")).toBeNull();
+  });
+
+  it("swap with empty Unsplash results returns 502 and leaves the set unchanged", async () => {
+    const ev = await createEvent(env.DB, "E");
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["cats"], source: "manual" });
+    const base = `/events/${ev.id}/talks/${t.id}`;
+    await call(`${base}/prefetch`, { method: "POST" });
+    const before = await getPhotoSet(env.DB, t.id, "prefetched");
+    emptyResults = true;
+    const res = await call(`${base}/prefetch/2/swap`, { method: "POST" });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "not_enough_photos" });
+    expect(await getPhotoSet(env.DB, t.id, "prefetched")).toEqual(before);
   });
 });

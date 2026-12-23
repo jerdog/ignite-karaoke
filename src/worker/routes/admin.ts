@@ -200,6 +200,7 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
     if (position < 0 || position >= set.length) return badRequest(c, "position out of range");
     const fetched = await fetchPhotos(c, talk.searchTerms, 1, event.contentFilter);
     if (fetched instanceof Response) return fetched;
+    if (fetched.length === 0) return c.json({ error: "not_enough_photos" }, 502);
     await replacePhotoAt(c.env.DB, talk.id, "prefetched", position, fetched[0]);
     return c.json(fetched[0]);
   });
