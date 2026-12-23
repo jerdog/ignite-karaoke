@@ -1,111 +1,31 @@
 {
-  "name": "reveal.js",
-  "version": "5.1.0",
-  "description": "The HTML Presentation Framework",
-  "homepage": "https://revealjs.com",
-  "subdomain": "revealjs",
-  "main": "dist/reveal.js",
-  "module": "dist/reveal.esm.js",
-  "license": "MIT",
-  "scripts": {
-    "test": "gulp test",
-    "start": "gulp serve",
-    "build": "gulp build"
-  },
-  "author": {
-    "name": "Hakim El Hattab",
-    "email": "hakim.elhattab@gmail.com",
-    "web": "https://hakim.se"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git://github.com/hakimel/reveal.js.git"
-  },
+  "name": "ignite-karaoke",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24"
   },
-  "keywords": [
-    "reveal",
-    "slides",
-    "presentation"
-  ],
-  "devDependencies": {
-    "@babel/core": "^7.25.8",
-    "@babel/eslint-parser": "^7.25.8",
-    "@babel/preset-env": "^7.25.8",
-    "@rollup/plugin-babel": "^6.0.4",
-    "@rollup/plugin-commonjs": "^25.0.8",
-    "@rollup/plugin-node-resolve": "^15.3.0",
-    "@rollup/plugin-terser": "^0.4.4",
-    "babel-plugin-transform-html-import-to-string": "2.0.0",
-    "colors": "^1.4.0",
-    "core-js": "^3.38.1",
-    "fitty": "^2.4.2",
-    "glob": "^10.4.5",
-    "gulp": "^5.0.0",
-    "gulp-autoprefixer": "^8.0.0",
-    "gulp-clean-css": "^4.3.0",
-    "gulp-connect": "^5.7.0",
-    "gulp-eslint": "^6.0.0",
-    "gulp-header-comment": "^0.10.0",
-    "gulp-zip": "^5.1.0",
-    "highlight.js": "^11.10.0",
-    "marked": "^4.3.0",
-    "node-qunit-puppeteer": "^2.2.0",
-    "qunit": "^2.22.0",
-    "rollup": "^4.24.0",
-    "sass": "^1.79.5",
-    "through2": "^4.0.2",
-    "yargs": "^17.7.2"
-  },
-  "overrides": {
-    "gulp-connect": {
-      "send": "0.19.0"
-    },
-    "gulp-header-comment": {
-      "moment": "2.30.1"
-    }
-  },
-  "browserslist": "> 2%, not dead",
-  "eslintConfig": {
-    "env": {
-      "browser": true,
-      "es6": true
-    },
-    "parser": "@babel/eslint-parser",
-    "parserOptions": {
-      "sourceType": "module",
-      "allowImportExportEverywhere": true,
-      "requireConfigFile": false
-    },
-    "globals": {
-      "module": false,
-      "console": false,
-      "unescape": false,
-      "define": false,
-      "exports": false
-    },
-    "rules": {
-      "curly": 0,
-      "eqeqeq": 2,
-      "wrap-iife": [
-        2,
-        "any"
-      ],
-      "no-use-before-define": [
-        2,
-        {
-          "functions": false
-        }
-      ],
-      "new-cap": 2,
-      "no-caller": 2,
-      "dot-notation": 0,
-      "no-eq-null": 2,
-      "no-unused-expressions": 0
-    }
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build && concurrently -k \"vite build --watch\" \"wrangler dev\"",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "deploy": "vite build && wrangler d1 migrations apply DB --remote --env production && wrangler deploy --env production",
+    "test": "vitest run"
   },
   "dependencies": {
-    "netlify-cli": "*"
+    "hono": "^5.0.5",
+    "jose": "^6.3.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@preact/preset-vite": "^2.10.6",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
   }
 }

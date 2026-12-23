@@ -1,0 +1,37 @@
+{
+  "name": "ignite-karaoke",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ignite-karaoke",
+      "database_id": "local-only",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/admin*", "/show/*", "/play/*"]
+  },
+  "env": {
+    "production": {
+      "name": "ignite-karaoke",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ignite-karaoke",
+          "database_id": "REPLACE_WITH_YOUR_D1_ID",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "assets": {
+        "directory": "./dist/client",
+        "binding": "ASSETS",
+        "run_worker_first": ["/api/*", "/admin*", "/show/*", "/play/*"]
+      },
+      "ai": { "binding": "AI" }
+    }
+  }
+}
