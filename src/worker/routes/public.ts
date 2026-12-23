@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ShowResponse } from "../../shared/types";
-import { getDeck, launchPresenter } from "../deck";
+import { getDeck, type DeckPoll, launchPresenter } from "../deck";
 import { getEvent, getLogo } from "../db/events";
 import { findPhoto, markDownloadTriggered } from "../db/photos";
 import { listPresenters, setPlayed } from "../db/presenters";
@@ -11,7 +11,7 @@ import { readJson } from "./admin";
 type C = Context<{ Bindings: Env }>;
 const notFound = (c: C) => c.json({ error: "not_found" }, 404);
 
-export function publicRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
+export function publicRoutes(fetchFn: typeof fetch, poll?: DeckPoll): Hono<{ Bindings: Env }> {
   const r = new Hono<{ Bindings: Env }>();
 
   r.onError((err, c) => {
@@ -50,7 +50,7 @@ export function publicRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
 
   r.get("/events/:eventId/talks/:talkId/deck", async (c) => {
     const source = c.req.query("source") === "prefetched" ? "prefetched" : "auto";
-    const deck = await getDeck(c.env, fetchFn, c.req.param("eventId"), c.req.param("talkId"), source);
+    const deck = await getDeck(c.env, fetchFn, c.req.param("eventId"), c.req.param("talkId"), source, poll);
     if (!deck) return notFound(c);
     return "error" in deck ? c.json(deck, 502) : c.json(deck);
   });

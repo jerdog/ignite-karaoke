@@ -74,6 +74,23 @@ export async function getLiveFetchFailedAt(db: D1Database, talkId: string): Prom
   return row?.t ?? null;
 }
 
-export async function setLiveFetchFailedAt(db: D1Database, talkId: string, at: string | null): Promise<void> {
-  await db.prepare("UPDATE talks SET live_fetch_failed_at = ?2 WHERE id = ?1").bind(talkId, at).run();
+/** Atomically claims the right to call Unsplash for this talk's live set. Only one concurrent caller wins. */
+export async function claimLiveFetch(
+  db: D1Database, talkId: string, nowIso: string, startedCutoffIso: string, failedCutoffIso: string,
+): Promise<boolean> {
+  const res = await db
+    .prepare(
+      `UPDATE talks SET live_fetch_started_at = ?2
+       WHERE id = ?1
+         AND (live_fetch_started_at IS NULL OR live_fetch_started_at < ?3)
+         AND (live_fetch_failed_at IS NULL OR live_fetch_failed_at < ?4)`,
+    )
+    .bind(talkId, nowIso, startedCutoffIso, failedCutoffIso)
+    .run();
+  return res.meta.changes > 0;
+}
+
+/** Releases the claim and records (or clears, with null) the failure time. */
+export async function finishLiveFetch(db: D1Database, talkId: string, failedAtIso: string | null): Promise<void> {
+  await db.prepare("UPDATE talks SET live_fetch_started_at = NULL, live_fetch_failed_at = ?2 WHERE id = ?1").bind(talkId, failedAtIso).run();
 }

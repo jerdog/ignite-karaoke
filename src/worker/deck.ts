@@ -3,7 +3,7 @@ import { backupSuggestions } from "./ai/backup";
 import { getEvent } from "./db/events";
 import { getPhotoSet, savePhotoSetIfAbsent } from "./db/photos";
 import { listPresenters } from "./db/presenters";
-import { assignRandomUnassigned, getLiveFetchFailedAt, setLiveFetchFailedAt, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
+import { assignRandomUnassigned, claimLiveFetch, finishLiveFetch, getLiveFetchFailedAt, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
 import type { Env } from "./env";
 import { isUnique } from "./routes/admin";
 import { UnsplashError, fetchDeckPhotos } from "./unsplash";
@@ -32,6 +32,9 @@ export async function launchPresenter(env: Env, eventId: string, presenterId: st
 }
 
 const FAIL_COOLDOWN_MS = 15_000;
+const CLAIM_TTL_MS = 20_000;
+export interface DeckPoll { intervalMs: number; timeoutMs: number }
+export const DEFAULT_POLL: DeckPoll = { intervalMs: 500, timeoutMs: 8_000 };
 
 export async function getDeck(
   env: Env,
@@ -39,6 +42,7 @@ export async function getDeck(
   eventId: string,
   talkId: string,
   source: "auto" | "prefetched",
+  poll: DeckPoll = DEFAULT_POLL,
 ): Promise<DeckResponse | DeckError | null> {
   const event = await getEvent(env.DB, eventId);
   const talk = event ? await getTalk(env.DB, eventId, talkId) : null;
@@ -61,8 +65,27 @@ export async function getDeck(
   if (stored) return respond("live", stored);
 
   const fail = (error: DeckError["error"]): DeckError => ({ error, backupAvailable: prefetched !== null });
-  const failedAt = await getLiveFetchFailedAt(env.DB, talk.id);
-  if (failedAt && Date.now() - Date.parse(failedAt) < FAIL_COOLDOWN_MS) return fail("unsplash_unavailable");
+  const recentlyFailed = async () => {
+    const at = await getLiveFetchFailedAt(env.DB, talk.id);
+    return at !== null && Date.now() - Date.parse(at) < FAIL_COOLDOWN_MS;
+  };
+  const now = Date.now();
+  const won = await claimLiveFetch(
+    env.DB, talk.id, new Date(now).toISOString(),
+    new Date(now - CLAIM_TTL_MS).toISOString(), new Date(now - FAIL_COOLDOWN_MS).toISOString(),
+  );
+  if (!won) {
+    // Another request is fetching (or it failed moments ago): never call Unsplash ourselves.
+    if (await recentlyFailed()) return fail("unsplash_unavailable");
+    const deadline = Date.now() + poll.timeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, poll.intervalMs));
+      const set = await getPhotoSet(env.DB, talk.id, "live");
+      if (set) return respond("live", set);
+      if (await recentlyFailed()) break;
+    }
+    return fail("unsplash_unavailable");
+  }
   try {
     const photos = await fetchDeckPhotos({
       fetchFn,
@@ -73,15 +96,15 @@ export async function getDeck(
       contentFilter: event.contentFilter,
     });
     if (photos.length === 0) {
-      await setLiveFetchFailedAt(env.DB, talk.id, new Date().toISOString());
+      await finishLiveFetch(env.DB, talk.id, new Date().toISOString());
       return fail("not_enough_photos");
     }
     // Atomic, never overwrites: a concurrent first call's set wins and both callers return the stored set.
     await savePhotoSetIfAbsent(env.DB, talk.id, "live", photos);
-    await setLiveFetchFailedAt(env.DB, talk.id, null);
+    await finishLiveFetch(env.DB, talk.id, null);
     return respond("live", (await getPhotoSet(env.DB, talk.id, "live")) ?? photos);
   } catch (err) {
-    await setLiveFetchFailedAt(env.DB, talk.id, new Date().toISOString()).catch(() => {});
+    await finishLiveFetch(env.DB, talk.id, new Date().toISOString()).catch(() => {});
     return fail(err instanceof UnsplashError ? err.code : "unsplash_unavailable");
   }
 }

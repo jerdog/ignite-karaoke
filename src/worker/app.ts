@@ -1,12 +1,15 @@
 import { Hono } from "hono";
 import { adminGuard } from "./access";
 import { sameOriginGuard } from "./csrf";
+import type { DeckPoll } from "./deck";
 import type { Env } from "./env";
 import { adminRoutes } from "./routes/admin";
 import { publicRoutes } from "./routes/public";
 
 export interface AppDeps {
   fetchFn: typeof fetch;
+  /** Test hook: how losers of the live-fetch claim wait for the winner. */
+  deckPoll?: DeckPoll;
 }
 
 export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
@@ -16,6 +19,6 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
   app.use("/api/admin/*", sameOriginGuard());
   app.route("/api/admin", adminRoutes(deps.fetchFn));
   app.use("/api/public/*", sameOriginGuard());
-  app.route("/api/public", publicRoutes(deps.fetchFn));
+  app.route("/api/public", publicRoutes(deps.fetchFn, deps.deckPoll));
   return app;
 }

@@ -10,10 +10,12 @@ let counter = 0;
 const seen: string[] = [];
 let failStatus: number | null = null;
 let emptyResults = false;
+let delayMs = 0;
 
 const stub: typeof fetch = async (input) => {
   const url = String(input);
   seen.push(url);
+  if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
   if (failStatus) return new Response("{}", { status: failStatus });
   if (emptyResults) return new Response("[]", { status: 200 });
   if (url.includes("/dl/")) return new Response("{}", { status: 200 });
@@ -28,7 +30,7 @@ const stub: typeof fetch = async (input) => {
   return new Response(JSON.stringify(photos), { status: 200 });
 };
 
-const app = createApp({ fetchFn: stub });
+const app = createApp({ fetchFn: stub, deckPoll: { intervalMs: 10, timeoutMs: 2000 } });
 const call = (path: string, init?: RequestInit) => app.request(`http://localhost/api/public${path}`, init, env, createExecutionContext());
 const post = (body?: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 const liveCalls = () => seen.filter((u) => u.includes("/photos/random")).length;
@@ -39,7 +41,7 @@ async function setup(names = ["A", "B", "C"]) {
   return { ev, ps };
 }
 
-beforeEach(() => { failStatus = null; emptyResults = false; seen.length = 0; vi.spyOn(console, "error").mockImplementation(() => {}); });
+beforeEach(() => { failStatus = null; emptyResults = false; delayMs = 0; seen.length = 0; vi.spyOn(console, "error").mockImplementation(() => {}); });
 
 describe("public show/logo", () => {
   it("lists presenters without admin fields", async () => {
@@ -249,5 +251,37 @@ describe("fix round 1", () => {
       await waitOnExecutionContext(ctx);
     }
     expect(seen.filter((u) => u === stored.downloadLocation)).toHaveLength(1);
+  });
+});
+
+describe("fix round 2", () => {
+  it("5 concurrent first deck calls hit Unsplash once", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    delayMs = 60;
+    const rs = await Promise.all([1, 2, 3, 4, 5].map(() => call(`/events/${ev.id}/talks/${t.id}/deck`)));
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const bodies = (await Promise.all(rs.map((r) => r.json()))) as { photos: unknown[] }[];
+    for (const b of bodies) expect(b.photos).toEqual(bodies[0].photos);
+    expect(liveCalls()).toBe(1);
+  });
+
+  it("reclaims a stale claim", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    await env.DB.prepare("UPDATE talks SET live_fetch_started_at = ?2 WHERE id = ?1").bind(t.id, new Date(Date.now() - 21_000).toISOString()).run();
+    expect((await call(`/events/${ev.id}/talks/${t.id}/deck`)).status).toBe(200);
+    expect(liveCalls()).toBe(1);
+    const row = await env.DB.prepare("SELECT live_fetch_started_at AS s FROM talks WHERE id = ?1").bind(t.id).first<{ s: string | null }>();
+    expect(row?.s).toBeNull();
+  });
+
+  it("admin clear releases the claim", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    await env.DB.prepare("UPDATE talks SET live_fetch_started_at = ?2 WHERE id = ?1").bind(t.id, new Date().toISOString()).run();
+    await app.request(`http://localhost/api/admin/events/${ev.id}/talks/${t.id}/decks/live`, { method: "DELETE" }, env, createExecutionContext());
+    const row = await env.DB.prepare("SELECT live_fetch_started_at AS s FROM talks WHERE id = ?1").bind(t.id).first<{ s: string | null }>();
+    expect(row?.s).toBeNull();
   });
 });
