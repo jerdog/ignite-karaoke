@@ -11,6 +11,7 @@
     "dev": "vite build && concurrently -k \"vite build --watch\" \"wrangler dev\"",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy": "vite build && wrangler d1 migrations apply DB --remote --env production && wrangler deploy --env production",
+    "deploy:preview": "vite build && wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc && wrangler preview --env production",
     "test": "vitest run"
   },
   "dependencies": {

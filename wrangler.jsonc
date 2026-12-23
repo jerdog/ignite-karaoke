@@ -31,7 +31,7 @@
         {
           "binding": "DB",
           "database_name": "ignite-karaoke",
-          // Replace with the id printed by `wrangler d1 create ignite-karaoke`.
+          // Forking? Replace with the id printed by `wrangler d1 create ignite-karaoke`.
           "database_id": "b8d13d9f-f487-4fa2-bcd1-4afa855fe315",
           "migrations_dir": "migrations"
         }
@@ -42,7 +42,24 @@
         "run_worker_first": ["/api/*", "/admin*", "/show/*", "/play/*"]
       },
       // Workers AI is available only on the hosted deployment.
-      "ai": { "binding": "AI" }
+      "ai": { "binding": "AI" },
+      // Branch Previews (`npm run deploy:preview`, Workers Builds preview command). Previews inherit
+      // nothing from production, so every binding is repeated here, pointed at a separate preview
+      // database so a PR can never touch real event data. Keep this database in sync with
+      // wrangler.preview-migrations.jsonc. Access vars are deliberately absent: preview /admin
+      // returns 403 (fail closed) unless you add Access for previews and copy the vars here.
+      "previews": {
+        "d1_databases": [
+          {
+            "binding": "DB",
+            "database_name": "ignite-karaoke-preview",
+            // Forking? Replace with the id printed by `wrangler d1 create ignite-karaoke-preview`.
+            "database_id": "7374db6f-9840-40ac-80b6-d669ffe74dd6",
+            "migrations_dir": "migrations"
+          }
+        ],
+        "ai": { "binding": "AI" }
+      }
     }
   }
 }

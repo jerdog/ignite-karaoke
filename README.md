@@ -80,9 +80,10 @@ Unsplash demo apps get **50 requests per hour**; production apps get 1000. Unspl
 ```bash
 npx wrangler login
 npx wrangler d1 create ignite-karaoke
+npx wrangler d1 create ignite-karaoke-preview   # only if you use branch Previews
 ```
 
-Put the returned database id in `wrangler.jsonc`, under `env.production.d1_databases[0].database_id`, replacing `REPLACE_WITH_YOUR_D1_ID`.
+Forking? Put the returned database ids in `wrangler.jsonc`: the first under `env.production.d1_databases[0].database_id`, the preview one under `env.production.previews.d1_databases[0].database_id` **and** in `wrangler.preview-migrations.jsonc`. The ids committed here belong to the upstream account.
 
 Set secrets (each command prompts for the value):
 
@@ -97,6 +98,18 @@ Deploy. This builds, applies the remote D1 migrations, then deploys:
 ```bash
 npm run deploy
 ```
+
+### Deploying from Git (Workers Builds)
+
+The hosted config lives in the `production` environment, so Workers Builds' default commands target the wrong (local) config and skip migrations. In the Worker's **Settings → Builds**, set:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build` (or leave empty) |
+| Deploy command | `npm run deploy` |
+| Preview command | `npm run deploy:preview` |
+
+`deploy:preview` applies migrations to the shared preview database (`ignite-karaoke-preview`), then runs `wrangler preview --env production`. Previews never touch production data. They don't get the production Access vars either, so `/admin` on a Preview URL returns 403 unless you copy suitable `ACCESS_*` vars into `env.production.previews.vars`. Preview secrets are separate too: add them with `npx wrangler preview secret put <NAME> --env production`.
 
 ### Protect admin with Cloudflare Access
 
