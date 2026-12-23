@@ -45,7 +45,8 @@ describe("events", () => {
     expect((await getEvent(db, a.id))!.hasLogo).toBe(true);
     const logo = await getLogo(db, a.id);
     expect(logo!.type).toBe("image/png");
-    expect([...new Uint8Array(logo!.bytes)]).toEqual([1, 2, 3]);
+    expect(logo!.bytes).toBeInstanceOf(ArrayBuffer);
+    expect([...new Uint8Array(await new Response(logo!.bytes).arrayBuffer())]).toEqual([1, 2, 3]);
     await setLogo(db, a.id, null, null);
     expect((await getEvent(db, a.id))!.hasLogo).toBe(false);
   });

@@ -70,7 +70,14 @@ export async function setLogo(db: D1Database, id: string, bytes: ArrayBuffer | n
 }
 
 export async function getLogo(db: D1Database, id: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
-  const row = await db.prepare("SELECT logo, logo_type FROM events WHERE id = ?1").bind(id).first<{ logo: ArrayBuffer | null; logo_type: string | null }>();
+  const row = await db.prepare("SELECT logo, logo_type FROM events WHERE id = ?1").bind(id).first<{ logo: ArrayBuffer | ArrayBufferView | number[] | null; logo_type: string | null }>();
   if (!row || !row.logo) return null;
-  return { bytes: row.logo, type: row.logo_type ?? "application/octet-stream" };
+  return { bytes: toArrayBuffer(row.logo), type: row.logo_type ?? "application/octet-stream" };
+}
+
+/** D1 returns BLOBs as number[]; normalize to a real ArrayBuffer. */
+function toArrayBuffer(v: ArrayBuffer | ArrayBufferView | number[]): ArrayBuffer {
+  if (v instanceof ArrayBuffer) return v;
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice().buffer;
+  return new Uint8Array(v).buffer;
 }
