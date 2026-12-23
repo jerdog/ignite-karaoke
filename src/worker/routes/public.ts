@@ -50,7 +50,7 @@ export function publicRoutes(fetchFn: typeof fetch, poll?: DeckPoll): Hono<{ Bin
 
   r.get("/events/:eventId/talks/:talkId/deck", async (c) => {
     const source = c.req.query("source") === "prefetched" ? "prefetched" : "auto";
-    const deck = await getDeck(c.env, fetchFn, c.req.param("eventId"), c.req.param("talkId"), source, poll);
+    const deck = await getDeck(c.env, fetchFn, c.req.param("eventId"), c.req.param("talkId"), source, poll, c.executionCtx.waitUntil.bind(c.executionCtx));
     if (!deck) return notFound(c);
     return "error" in deck ? c.json(deck, 502) : c.json(deck);
   });

@@ -33,7 +33,8 @@ export async function launchPresenter(env: Env, eventId: string, presenterId: st
 
 const FAIL_COOLDOWN_MS = 15_000;
 const CLAIM_TTL_MS = 20_000;
-export interface DeckPoll { intervalMs: number; timeoutMs: number }
+const FETCH_TIMEOUT_MS = 15_000; // must stay below CLAIM_TTL_MS
+export interface DeckPoll { intervalMs: number; timeoutMs: number; fetchTimeoutMs?: number }
 export const DEFAULT_POLL: DeckPoll = { intervalMs: 500, timeoutMs: 8_000 };
 
 export async function getDeck(
@@ -43,6 +44,7 @@ export async function getDeck(
   talkId: string,
   source: "auto" | "prefetched",
   poll: DeckPoll = DEFAULT_POLL,
+  waitUntil: (p: Promise<unknown>) => void = () => {},
 ): Promise<DeckResponse | DeckError | null> {
   const event = await getEvent(env.DB, eventId);
   const talk = event ? await getTalk(env.DB, eventId, talkId) : null;
@@ -86,25 +88,32 @@ export async function getDeck(
     }
     return fail("unsplash_unavailable");
   }
-  try {
-    const photos = await fetchDeckPhotos({
-      fetchFn,
-      accessKey: env.ACCESS_KEY,
-      appName: env.UNSPLASH_APP_NAME ?? "ignite_karaoke",
-      terms: talk.searchTerms,
-      count: event.slideCount + LIMITS.spares,
-      contentFilter: event.contentFilter,
-    });
-    if (photos.length === 0) {
-      await finishLiveFetch(env.DB, talk.id, new Date().toISOString());
-      return fail("not_enough_photos");
+  // Run the claimed sequence as one promise registered with waitUntil, so a client disconnect
+  // can't orphan the claim between claim and finish. Never rejects.
+  const work = (async (): Promise<DeckResponse | DeckError> => {
+    try {
+      const photos = await fetchDeckPhotos({
+        fetchFn,
+        accessKey: env.ACCESS_KEY,
+        appName: env.UNSPLASH_APP_NAME ?? "ignite_karaoke",
+        terms: talk.searchTerms,
+        count: event.slideCount + LIMITS.spares,
+        contentFilter: event.contentFilter,
+        signal: AbortSignal.timeout(poll.fetchTimeoutMs ?? FETCH_TIMEOUT_MS),
+      });
+      if (photos.length === 0) {
+        await finishLiveFetch(env.DB, talk.id, new Date().toISOString());
+        return fail("not_enough_photos");
+      }
+      // Atomic, never overwrites: a concurrent first call's set wins and both callers return the stored set.
+      await savePhotoSetIfAbsent(env.DB, talk.id, "live", photos);
+      await finishLiveFetch(env.DB, talk.id, null);
+      return respond("live", (await getPhotoSet(env.DB, talk.id, "live")) ?? photos);
+    } catch (err) {
+      await finishLiveFetch(env.DB, talk.id, new Date().toISOString()).catch(() => {});
+      return fail(err instanceof UnsplashError ? err.code : "unsplash_unavailable");
     }
-    // Atomic, never overwrites: a concurrent first call's set wins and both callers return the stored set.
-    await savePhotoSetIfAbsent(env.DB, talk.id, "live", photos);
-    await finishLiveFetch(env.DB, talk.id, null);
-    return respond("live", (await getPhotoSet(env.DB, talk.id, "live")) ?? photos);
-  } catch (err) {
-    await finishLiveFetch(env.DB, talk.id, new Date().toISOString()).catch(() => {});
-    return fail(err instanceof UnsplashError ? err.code : "unsplash_unavailable");
-  }
+  })();
+  waitUntil(work);
+  return work;
 }

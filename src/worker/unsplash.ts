@@ -41,8 +41,9 @@ export async function fetchDeckPhotos(opts: {
   terms: string[];
   count: number;
   contentFilter: ContentFilter;
+  signal?: AbortSignal;
 }): Promise<Photo[]> {
-  const { fetchFn, accessKey, appName, count, contentFilter } = opts;
+  const { fetchFn, accessKey, appName, count, contentFilter, signal } = opts;
   const queries = [...new Set([...opts.terms, "funny"].map((t) => t.trim()).filter(Boolean))];
   const photos: Photo[] = [];
   const seen = new Set<string>();
@@ -53,7 +54,7 @@ export async function fetchDeckPhotos(opts: {
     const url =
       `${API}/photos/random?query=${encodeURIComponent(query)}&count=${n}` +
       `&orientation=landscape&content_filter=${contentFilter}`;
-    const res = await fetchFn(url, { headers: authHeaders(accessKey) });
+    const res = await fetchFn(url, { headers: authHeaders(accessKey), signal });
     if (res.status === 404) continue;
     if (!res.ok) throw new UnsplashError(res.status, "unsplash_unavailable");
     const raw = (await res.json()) as RawPhoto[];

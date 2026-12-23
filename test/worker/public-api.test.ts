@@ -1,4 +1,5 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { getDeck } from "../../src/worker/deck";
 import { createApp } from "../../src/worker/app";
 import { createEvent, updateEvent } from "../../src/worker/db/events";
 import { savePhotoSet, getPhotoSet } from "../../src/worker/db/photos";
@@ -281,6 +282,31 @@ describe("fix round 2", () => {
     const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
     await env.DB.prepare("UPDATE talks SET live_fetch_started_at = ?2 WHERE id = ?1").bind(t.id, new Date().toISOString()).run();
     await app.request(`http://localhost/api/admin/events/${ev.id}/talks/${t.id}/decks/live`, { method: "DELETE" }, env, createExecutionContext());
+    const row = await env.DB.prepare("SELECT live_fetch_started_at AS s FROM talks WHERE id = ?1").bind(t.id).first<{ s: string | null }>();
+    expect(row?.s).toBeNull();
+  });
+});
+
+describe("fix round 3", () => {
+  it("registers the claimed work with waitUntil", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    const spy = vi.fn();
+    const deck = await getDeck(env, stub, ev.id, t.id, "auto", { intervalMs: 10, timeoutMs: 100 }, spy);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toBeInstanceOf(Promise);
+    expect("photos" in deck!).toBe(true);
+  });
+
+  it("aborts a hung Unsplash request and releases the claim", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    const hang: typeof fetch = (_in, init) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+    const a = createApp({ fetchFn: hang, deckPoll: { intervalMs: 10, timeoutMs: 100, fetchTimeoutMs: 50 } });
+    const res = await a.request(`http://localhost/api/public/events/${ev.id}/talks/${t.id}/deck`, undefined, env, createExecutionContext());
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: string }).error).toBe("unsplash_unavailable");
     const row = await env.DB.prepare("SELECT live_fetch_started_at AS s FROM talks WHERE id = ?1").bind(t.id).first<{ s: string | null }>();
     expect(row?.s).toBeNull();
   });
