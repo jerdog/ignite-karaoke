@@ -1,78 +1,133 @@
-# PowerPoint Karaoke + Unsplash API
+# Ignite Karaoke
 
-## Overview
+Presenters get a talk title they have never seen and have to present a deck of random [Unsplash](https://unsplash.com) photos that advance on their own. It is [PowerPoint karaoke](https://en.wikipedia.org/wiki/PowerPoint_karaoke) run Ignite style: 20 slides, 15 seconds each, then "End. Please clap."
 
-This project is a web application for [PowerPoint Karaoke](https://en.wikipedia.org/wiki/PowerPoint_karaoke), with a twist: all of the images are randomly pulled from the [Unsplash API](https://unsplash.com/developers) on load.
+It is one Cloudflare Worker (Hono, D1, static assets, a Preact admin). It runs on your laptop with no Cloudflare account, or hosted on Cloudflare.
 
-## Usage
+- `/admin` sets up events: presenters, topics, AI-generated titles and photo search terms, decks.
+- `/show/:eventId` is the host's projector screen: intro slides, then the lineup.
+- `/play/:eventId/:talkId` is the player for one talk.
 
-To use this project, you will first need to [fork it](https://github.com/jerdog/pptkaraoke-unsplash/fork), then clone that fork to your local machine (see below), and then open the `index.html` file in your browser. You will of course need to edit specific information for your presentation/event (see below), but by default the slideshow shows 5 slides, auto-advancing every 15 seconds. The below parameters can be adjusted in the URL:
+## Quick start (local, no Cloudflare account)
 
-- `?slides=X` - the number of slides to show (default 8 for a 2min karaoke presentation)
-- `?delay=X` - the delay between slides in seconds (default 15)
+You need Node 24 or newer.
 
-For example: `https://localhost:8888/index-1.html/?slides=10&delay=10` will show 10 slides, auto-advancing every 10 seconds (1min 40sec presentation). Not including those parameters will show the default 8 slides, auto-advancing every 15 seconds (2min presentation).
-
-## Configuration
-
-File descriptions:
-
-- `index.html` - the main HTML file for the default presentation overview file. You will need to edit this file to include your own presentation information, along with links to the subsequent presentations you'll be using.
-- `index-1.html` - the first karaoke presentation file. You will edit the Presentation Title on the first slide, and then provide the value for the search query used to pull images from Unsplash for the presentation.
-- `index-*.html` - the subsequent karaoke presentation files that you will duplicate from the first, and then edit accordingly.
-- `img/placeholder_logo.png` - the image used as a placeholder for the conference/event overlay logo. Add your logo here, and then update it in each of the presentation files (see below):
-```html
-<div class="slides" id="slides-container">
-  <div class="overlay">
-    <img src="img/placeholder_logo.png" width="100px">
-  </div>
+```bash
+npm install
+cp .dev.vars.example .dev.vars
 ```
-- `netlify/functions/unsplash.js` - the Unsplash API Netlify Function that is used to pull images from Unsplash. You will need to edit this file to include your Unsplash API key.
-- `netlify/functions/randomTalkTitle.js` - random talk title pulled from the `netlify/functions/talkTitles.json` file. Edit the `talkTitles.json` file with your own talk titles.
-- `netlify.toml` - the Netlify configuration file. By default, this is the bare minimum needed to build the project on Netlify.
 
+Edit `.dev.vars`:
 
+- `ACCESS_KEY`: your Unsplash **Access Key** (not the Secret key). Create an app at <https://unsplash.com/oauth/applications>.
+- Optional: uncomment one AI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`) to generate titles. Without one, titles come from a built-in backup pool.
 
-In order to use this project, there are some prerequisites you will need to satisfy, and then do some local development. Those are identified below.
+Then:
 
-### Prerequisites
+```bash
+npm run db:migrate:local
+npm run dev
+```
 
-1. [Get an account on Netlify](https://www.netlify.com/)
-2. [Create an application on Unsplash](https://unsplash.com/developers) and get an API key
+Open <http://localhost:8787/admin>. Locally, admin works without login, but only on `localhost` / `127.0.0.1`. Check the server with `curl localhost:8787/api/health`, which returns `{"ok":true}`.
 
-### Development steps
+## Running an event
 
-1. Fork this repo](https://github.com/jerdog/pptkaraoke-unsplash/fork), and then clone the fork to your local machine
-   ```
-   git clone https://github.com/YOUR_USERNAME/pptkaraoke-unsplash.git
-   cd pptkaraoke-unsplash
-   ```
-2. Run `npm install` to install the dependencies
-3. Copy the `.env-example` file to `.env` and fill in the `ACCESS_KEY` with the API key (the Access Key, ***not the Secret key***) you got from Unsplash above.
-4. Run `npm run build` to build the project
-5. Run `netlify dev` to start the local development server
-6. Open `http://localhost:8888/index.html` in your browser (or `http://localhost:8888/index-1.html` to jump straight to the first karaoke presentation)
-7. You should see the presentation running locally, and use the `SPACEBAR` key to advance to the next slide, with an image pulled from Unsplash on each one. If not, check the console for any errors.
+1. In `/admin`, create an event: name, logo, slide count, delay, mode, intro text.
+2. Add presenters and topics. Generate titles and photo search terms, approve the ones you like, and optionally assign titles to presenters. Unassigned presenters get a random unused title when launched.
+3. Optional: pre-fetch decks, preview them, and swap or re-roll photos.
+4. Open `/show/:eventId` on the projector. Step through the intro, then pick a presenter on the lineup to launch their talk. The lineup shows names only; the title is revealed on the title slide.
+5. On the title slide, press Space to start the clock. Photos advance every `delay` seconds. After the last one comes the end slide, and the talk counts as played.
 
-### Deploying to Netlify
+Keyboard shortcuts:
 
-If you want to have this project deployed to Netlify, you will need to do the following:
+| Where | Key | Action |
+| --- | --- | --- |
+| Show | Space / Right arrow | Next intro slide |
+| Show | Left arrow | Previous slide |
+| Play | Space / Right arrow | Start (on the title slide), skip to next slide, leave (on the end slide) |
+| Play | Left arrow | Previous slide |
+| Play | P | Pause / resume |
+| Play | F | Toggle fullscreen |
+| Play | Esc | Back to the lineup (does not count as played) |
 
-*NOTE: Know that if you do this, and then publicize the link, you run the risk of hitting Unsplash's API rate limits (50 requests/hr). You likely won't need to deploy, and can just use this locally.*
+On the lineup, Space and Enter activate the focused button.
 
-1. [Connect the repo](https://app.netlify.com/start) to Netlify
-2. Add an environment variable to the project in Netlify, with the key `ACCESS_KEY` and the value being the API key you got from Unsplash above. *NOTE: This is the Access Key, ***not the Secret key***.*
-  - Site Configuration > Environment Variables > Add a variable
-3. Push your changes to GitHub, and then Netlify will automatically build and deploy the project.
-4. Access the project at the URL Netlify provides.
+## Live vs pre-fetched
 
-## Acknowledgements
+Each event has a mode that decides what the player tries first.
 
-* [Unsplash API](https://unsplash.com/developers)
-* [Reveal.js](https://revealjs.com/)
-* [Netlify](https://www.netlify.com/)
+- **Live:** photos are fetched from Unsplash when the talk is launched. The result is stored on the talk, so a replay reuses the same photos and does not call Unsplash again.
+- **Pre-fetched:** you choose the photos ahead of time in admin. The player uses them directly.
 
+Any talk can have a pre-fetched deck, even in a live event. If a live fetch fails, the player offers the pre-fetched deck as a backup when one exists, and Retry otherwise. After a failed live fetch, Retry works again after a 15 second cooldown.
 
-## License
+### Unsplash rate limits
 
-This project is licensed under the MIT License - see the [LICENSE.md](LICENSE.md) file for details.
+Unsplash demo apps get **50 requests per hour**. Budget for it:
+
+- Each live deck costs 1 request per talk (fetched once, reused on replay), plus 1 download ping per photo shown.
+- Pre-fetching in admin spends requests ahead of time, so do it before the event, spread over several hours if the lineup is big.
+- Before a big hosted event, apply for production access at <https://unsplash.com/developers>.
+
+## Hosting on Cloudflare
+
+```bash
+npx wrangler login
+npx wrangler d1 create ignite-karaoke
+```
+
+Put the returned database id in `wrangler.jsonc`, under `env.production.d1_databases[0].database_id`, replacing `REPLACE_WITH_YOUR_D1_ID`.
+
+Set secrets (each command prompts for the value):
+
+```bash
+npx wrangler secret put ACCESS_KEY --env production
+npx wrangler secret put ANTHROPIC_API_KEY --env production   # optional; likewise OPENAI_API_KEY, GEMINI_API_KEY
+```
+
+Deploy. This builds, applies the remote D1 migrations, then deploys:
+
+```bash
+npm run deploy
+```
+
+### Protect admin with Cloudflare Access
+
+Admin is only safe when hosted behind Cloudflare Access.
+
+1. In Cloudflare Zero Trust, create a **self-hosted application** covering the paths `/admin` and `/api/admin` on your Worker's hostname. Add a policy that allows only you.
+2. Note your team name (`myteam` for `myteam.cloudflareaccess.com`) and the application's **AUD tag**.
+3. Set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. They are not secrets. Either add them as `vars` under `env.production` in `wrangler.jsonc`, or set them in the dashboard (`wrangler secret put` also works). Then redeploy.
+
+How the Worker treats them:
+
+- `ACCESS_TEAM_DOMAIN` is `myteam` or `myteam.cloudflareaccess.com`. It must be a `*.cloudflareaccess.com` team.
+- With **both** set, each admin request must carry a valid Access token for that team and AUD.
+- With **neither** set, admin works only on `localhost` / `127.0.0.1` and returns 403 everywhere else. A freshly deployed Worker therefore has no admin until you do step 3.
+- With only **one** set, admin returns 403.
+
+The admin API and the public POST endpoints also reject cross-site requests (same-origin check).
+
+## AI providers
+
+Titles and search terms come from the provider chosen per event. A provider appears in admin when it is available:
+
+| Provider | Enabled by | Model override | Default model |
+| --- | --- | --- | --- |
+| Workers AI | the `ai` binding (hosted only) | `WORKERS_AI_MODEL` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+| Anthropic | `ANTHROPIC_API_KEY` | `ANTHROPIC_MODEL` | `claude-haiku-5-5` |
+| OpenAI | `OPENAI_API_KEY` | `OPENAI_MODEL` | `gpt-6-luna` |
+| Gemini | `GEMINI_API_KEY` | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+
+Workers AI needs the production `ai` binding, so it is not available in local dev. Locally, put keys in `.dev.vars`; hosted, use `wrangler secret put <NAME> --env production`. Model overrides are plain env vars (`.dev.vars` locally, `vars` under `env.production` hosted). If a provider fails, the backup title pool is used.
+
+## Tests
+
+```bash
+npm test
+```
+
+## Legacy
+
+The original Reveal.js and Netlify app is preserved at the `legacy-v1` tag. The version used for Connect.Tech 2024 is the `connectTech-2024` branch.

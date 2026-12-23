@@ -1,3 +1,6 @@
+// Top-level config = LOCAL dev (`npm run dev`, `npm run db:migrate:local`). No Cloudflare
+// login needed; D1 is a local SQLite file, so "database_id" is just a placeholder.
+// `env.production` = HOSTED (`npm run deploy`). See README "Hosting on Cloudflare".
 {
   "name": "ignite-karaoke",
   "main": "src/worker/index.ts",
@@ -17,11 +20,16 @@
   },
   "env": {
     "production": {
+      // Admin auth when hosted: add ACCESS_TEAM_DOMAIN and ACCESS_AUD here as plain vars, e.g.
+      //   "vars": { "ACCESS_TEAM_DOMAIN": "myteam", "ACCESS_AUD": "<Access application AUD tag>" }
+      // (or set them in the dashboard). Until both are set, hosted /admin returns 403.
+      // Secrets (ACCESS_KEY, AI keys) go through `wrangler secret put <NAME> --env production`.
       "name": "ignite-karaoke",
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "ignite-karaoke",
+          // Replace with the id printed by `wrangler d1 create ignite-karaoke`.
           "database_id": "REPLACE_WITH_YOUR_D1_ID",
           "migrations_dir": "migrations"
         }
@@ -31,6 +39,7 @@
         "binding": "ASSETS",
         "run_worker_first": ["/api/*", "/admin*", "/show/*", "/play/*"]
       },
+      // Workers AI is available only on the hosted deployment.
       "ai": { "binding": "AI" }
     }
   }
