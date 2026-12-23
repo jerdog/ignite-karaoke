@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import type { ShowResponse } from "../../shared/types";
 import { getDeck, launchPresenter } from "../deck";
 import { getEvent, getLogo } from "../db/events";
-import { findPhoto } from "../db/photos";
+import { findPhoto, markDownloadTriggered } from "../db/photos";
 import { listPresenters, setPlayed } from "../db/presenters";
 import type { Env } from "../env";
 import { triggerDownload } from "../unsplash";
@@ -61,7 +61,9 @@ export function publicRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
     if (!talk) return notFound(c);
     const photo = await findPhoto(c.env.DB, talkId, unsplashId);
     if (!photo) return notFound(c);
-    c.executionCtx.waitUntil(triggerDownload(fetchFn, c.env.ACCESS_KEY, photo.downloadLocation));
+    if (await markDownloadTriggered(c.env.DB, talkId, unsplashId)) {
+      c.executionCtx.waitUntil(triggerDownload(fetchFn, c.env.ACCESS_KEY, photo.downloadLocation));
+    }
     return c.body(null, 204);
   });
 

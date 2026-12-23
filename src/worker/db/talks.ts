@@ -68,3 +68,12 @@ export async function assignRandomUnassigned(db: D1Database, eventId: string, pr
     .first<Row>();
   return row ? toTalk(row) : null;
 }
+
+export async function getLiveFetchFailedAt(db: D1Database, talkId: string): Promise<string | null> {
+  const row = await db.prepare("SELECT live_fetch_failed_at AS t FROM talks WHERE id = ?1").bind(talkId).first<{ t: string | null }>();
+  return row?.t ?? null;
+}
+
+export async function setLiveFetchFailedAt(db: D1Database, talkId: string, at: string | null): Promise<void> {
+  await db.prepare("UPDATE talks SET live_fetch_failed_at = ?2 WHERE id = ?1").bind(talkId, at).run();
+}

@@ -40,3 +40,27 @@ export async function findPhoto(db: D1Database, talkId: string, unsplashId: stri
   const row = await db.prepare("SELECT * FROM photos WHERE talk_id = ?1 AND unsplash_id = ?2 LIMIT 1").bind(talkId, unsplashId).first<Row>();
   return row ? toPhoto(row) : null;
 }
+
+/** Atomic single-statement insert; does nothing if any photo already exists for (talk, kind). Never deletes. */
+export async function savePhotoSetIfAbsent(db: D1Database, talkId: string, kind: DeckKind, photos: Photo[]): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO photos (talk_id, kind, position, unsplash_id, url, photographer_name, photographer_url, download_location, alt)
+       SELECT ?1, ?2, CAST(key AS INTEGER), json_extract(value, '$.unsplashId'), json_extract(value, '$.url'),
+              json_extract(value, '$.photographerName'), json_extract(value, '$.photographerUrl'),
+              json_extract(value, '$.downloadLocation'), json_extract(value, '$.alt')
+       FROM json_each(?3)
+       WHERE NOT EXISTS (SELECT 1 FROM photos WHERE talk_id = ?1 AND kind = ?2)`,
+    )
+    .bind(talkId, kind, JSON.stringify(photos))
+    .run();
+}
+
+/** True only for the call that flips download_triggered_at from NULL. */
+export async function markDownloadTriggered(db: D1Database, talkId: string, unsplashId: string): Promise<boolean> {
+  const res = await db
+    .prepare("UPDATE photos SET download_triggered_at = ?3 WHERE talk_id = ?1 AND unsplash_id = ?2 AND download_triggered_at IS NULL")
+    .bind(talkId, unsplashId, new Date().toISOString())
+    .run();
+  return res.meta.changes > 0;
+}

@@ -1,9 +1,9 @@
 import { LIMITS, type DeckError, type DeckKind, type DeckResponse, type Talk } from "../shared/types";
 import { backupSuggestions } from "./ai/backup";
 import { getEvent } from "./db/events";
-import { getPhotoSet, savePhotoSet } from "./db/photos";
+import { getPhotoSet, savePhotoSetIfAbsent } from "./db/photos";
 import { listPresenters } from "./db/presenters";
-import { assignRandomUnassigned, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
+import { assignRandomUnassigned, getLiveFetchFailedAt, setLiveFetchFailedAt, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
 import type { Env } from "./env";
 import { isUnique } from "./routes/admin";
 import { UnsplashError, fetchDeckPhotos } from "./unsplash";
@@ -30,6 +30,8 @@ export async function launchPresenter(env: Env, eventId: string, presenterId: st
     throw err;
   }
 }
+
+const FAIL_COOLDOWN_MS = 15_000;
 
 export async function getDeck(
   env: Env,
@@ -59,6 +61,8 @@ export async function getDeck(
   if (stored) return respond("live", stored);
 
   const fail = (error: DeckError["error"]): DeckError => ({ error, backupAvailable: prefetched !== null });
+  const failedAt = await getLiveFetchFailedAt(env.DB, talk.id);
+  if (failedAt && Date.now() - Date.parse(failedAt) < FAIL_COOLDOWN_MS) return fail("unsplash_unavailable");
   try {
     const photos = await fetchDeckPhotos({
       fetchFn,
@@ -68,13 +72,16 @@ export async function getDeck(
       count: event.slideCount + LIMITS.spares,
       contentFilter: event.contentFilter,
     });
-    if (photos.length === 0) return fail("not_enough_photos");
-    // A concurrent first call may have saved already; never overwrite a stored set.
-    const raced = await getPhotoSet(env.DB, talk.id, "live");
-    if (raced) return respond("live", raced);
-    await savePhotoSet(env.DB, talk.id, "live", photos);
-    return respond("live", photos);
+    if (photos.length === 0) {
+      await setLiveFetchFailedAt(env.DB, talk.id, new Date().toISOString());
+      return fail("not_enough_photos");
+    }
+    // Atomic, never overwrites: a concurrent first call's set wins and both callers return the stored set.
+    await savePhotoSetIfAbsent(env.DB, talk.id, "live", photos);
+    await setLiveFetchFailedAt(env.DB, talk.id, null);
+    return respond("live", (await getPhotoSet(env.DB, talk.id, "live")) ?? photos);
   } catch (err) {
+    await setLiveFetchFailedAt(env.DB, talk.id, new Date().toISOString()).catch(() => {});
     return fail(err instanceof UnsplashError ? err.code : "unsplash_unavailable");
   }
 }

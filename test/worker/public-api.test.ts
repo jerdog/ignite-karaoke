@@ -205,3 +205,49 @@ describe("download and played", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("fix round 1", () => {
+  it("concurrent first deck calls return the stored set", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    const rs = await Promise.all([1, 2].map(() => call(`/events/${ev.id}/talks/${t.id}/deck`)));
+    const [a, b] = (await Promise.all(rs.map((r) => r.json()))) as { photos: unknown[] }[];
+    const stored = await getPhotoSet(env.DB, t.id, "live");
+    expect(a.photos).toEqual(b.photos);
+    expect(a.photos).toEqual(stored);
+  });
+
+  it("rate-limits retries after a failed live fetch", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    failStatus = 403;
+    expect((await call(`/events/${ev.id}/talks/${t.id}/deck`)).status).toBe(502);
+    const n = liveCalls();
+    expect(n).toBe(1);
+    expect((await call(`/events/${ev.id}/talks/${t.id}/deck`)).status).toBe(502);
+    expect(liveCalls()).toBe(n);
+    await env.DB.prepare("UPDATE talks SET live_fetch_failed_at = ?2 WHERE id = ?1").bind(t.id, new Date(Date.now() - 16_000).toISOString()).run();
+    await call(`/events/${ev.id}/talks/${t.id}/deck`);
+    expect(liveCalls()).toBe(n + 1);
+    // admin clear resets
+    await env.DB.prepare("UPDATE talks SET live_fetch_failed_at = ?2 WHERE id = ?1").bind(t.id, new Date().toISOString()).run();
+    const del = await app.request(`http://localhost/api/admin/events/${ev.id}/talks/${t.id}/decks/live`, { method: "DELETE" }, env, createExecutionContext());
+    expect(del.status).toBe(204);
+    const row = await env.DB.prepare("SELECT live_fetch_failed_at AS t FROM talks WHERE id = ?1").bind(t.id).first<{ t: string | null }>();
+    expect(row?.t).toBeNull();
+  });
+
+  it("fires the download once per photo", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    await call(`/events/${ev.id}/talks/${t.id}/deck`);
+    const stored = (await getPhotoSet(env.DB, t.id, "live"))![0];
+    for (let i = 0; i < 2; i++) {
+      const ctx = createExecutionContext();
+      const res = await app.request(`http://localhost/api/public/events/${ev.id}/talks/${t.id}/photos/${stored.unsplashId}/download`, post(), env, ctx);
+      expect(res.status).toBe(204);
+      await waitOnExecutionContext(ctx);
+    }
+    expect(seen.filter((u) => u === stored.downloadLocation)).toHaveLength(1);
+  });
+});

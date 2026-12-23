@@ -4,7 +4,7 @@ import { availableProviders, generateSuggestions } from "../ai/registry";
 import { createEvent, deleteEvent, getEvent, listEvents, setLogo, updateEvent } from "../db/events";
 import { clearPhotoSet, getPhotoSet, replacePhotoAt, savePhotoSet } from "../db/photos";
 import { listPresenters, replacePresenters } from "../db/presenters";
-import { createTalk, deleteTalk, getTalk, listTalks, updateTalk } from "../db/talks";
+import { setLiveFetchFailedAt, createTalk, deleteTalk, getTalk, listTalks, updateTalk } from "../db/talks";
 import type { Env } from "../env";
 import { UnsplashError, fetchDeckPhotos } from "../unsplash";
 import {
@@ -221,6 +221,7 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
     const kind = c.req.param("kind");
     if (kind !== "live" && kind !== "prefetched") return badRequest(c, "kind must be live or prefetched");
     await clearPhotoSet(c.env.DB, talk.id, kind as DeckKind);
+    if (kind === "live") await setLiveFetchFailedAt(c.env.DB, talk.id, null);
     return c.body(null, 204);
   });
 
