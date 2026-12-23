@@ -3,9 +3,6 @@ import type {
   TalkSource, TitleSuggestion,
 } from "../../shared/types";
 
-/** Unsplash home link for attribution. The client doesn't know UNSPLASH_APP_NAME, so it uses the default. */
-export const UNSPLASH_HOME_URL = "https://unsplash.com/?utm_source=ignite_karaoke&utm_medium=referral";
-
 /** A live deck call can take ~8–15 s server-side; never give up before that. */
 const DECK_TIMEOUT_MS = 30_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -27,6 +24,8 @@ function post(url: string, body: unknown = {}): Promise<Response> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    // Lets markPlayed / download pings finish when the page navigates away right after.
+    keepalive: true,
   });
 }
 

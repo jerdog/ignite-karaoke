@@ -136,7 +136,7 @@ export function TalksPanel({ detail, reload }: { detail: EventDetail; reload: ()
       ) : (
         <ul class="talks">
           {talks.map((t) => (
-            <TalkRow key={t.id} event={event} talk={t} talks={talks} presenters={presenters} reload={reload} />
+            <TalkRow key={t.id} event={event} unsplashUrl={detail.unsplashUrl} talk={t} talks={talks} presenters={presenters} reload={reload} />
           ))}
         </ul>
       )}

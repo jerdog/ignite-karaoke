@@ -7,8 +7,8 @@ import { Notice, TermsEditor, cleanTerms, talkProblem, useAction, MAX_TITLE_LEN 
 const SOURCE_LABEL = { ai: "AI", backup: "backup pool", manual: "manual" } as const;
 
 /** One talk: title + ordered terms (explicit Save), presenter assignment (applies on change), delete, deck. */
-export function TalkRow({ event, talk, talks, presenters, reload }: {
-  event: EventRecord; talk: TalkWithDecks; talks: TalkWithDecks[]; presenters: Presenter[]; reload: () => Promise<void>;
+export function TalkRow({ event, unsplashUrl, talk, talks, presenters, reload }: {
+  event: EventRecord; unsplashUrl: string; talk: TalkWithDecks; talks: TalkWithDecks[]; presenters: Presenter[]; reload: () => Promise<void>;
 }) {
   const [title, setTitle] = useState(talk.title);
   const [terms, setTerms] = useState<string[]>(talk.searchTerms);
@@ -84,7 +84,7 @@ export function TalkRow({ event, talk, talks, presenters, reload }: {
       </div>
       <Notice msg={edit.msg} />
       <Notice msg={assign.msg} />
-      <DeckPreview event={event} talk={talk} reload={reload} />
+      <DeckPreview event={event} unsplashUrl={unsplashUrl} talk={talk} reload={reload} />
     </li>
   );
 }

@@ -64,7 +64,9 @@ function loadImage(images: Map<string, HTMLImageElement>, onSettle: () => void) 
       const img = new Image();
       img.className = "photo";
       img.decoding = "async";
-      img.onload = () => {
+      img.onload = async () => {
+        // Decode now so the first paint on advance isn't a black frame.
+        await img.decode().catch(() => {});
         images.set(url, img);
         resolve();
       };
@@ -135,7 +137,7 @@ function render(p: Playing): void {
   const img = p.images.get(photo.url)!;
   img.alt = photo.alt ?? "";
   p.bar.set(1 - progress(s));
-  root.replaceChildren(photoView(img, photo, s.index + 1, p.photos.length), p.bar.node, ...(s.paused ? [p.paused] : []));
+  root.replaceChildren(photoView(img, photo, p.deck.unsplashUrl, s.index + 1, p.photos.length), p.bar.node, ...(s.paused ? [p.paused] : []));
   if (!p.shown.has(photo.unsplashId)) {
     p.shown.add(photo.unsplashId);
     void triggerDownload(eventId, talkId, photo.unsplashId);
@@ -183,12 +185,15 @@ document.addEventListener("keydown", (e) => {
   if (key === "f") return toggleFullscreen();
   const p = playing;
   if (!p) return; // loading / error screens: leave Space/Enter to the focused button
-  if (key === " " || key === "ArrowRight") {
+  // PageDown / PageUp: what presenter clickers send.
+  if (key === " " || key === "ArrowRight" || key === "PageDown") {
     e.preventDefault();
+    if (e.repeat) return; // holding the key must not skip slides
     if (p.state.phase === "end") return backToLineup();
     dispatch(p, { type: p.state.phase === "title" ? "start" : "next" });
-  } else if (key === "ArrowLeft") {
+  } else if (key === "ArrowLeft" || key === "PageUp") {
     e.preventDefault();
+    if (e.repeat) return;
     dispatch(p, { type: "prev" });
   } else if (key === "p") {
     dispatch(p, { type: "togglePause" });

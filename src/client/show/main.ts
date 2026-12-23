@@ -107,15 +107,21 @@ function go(delta: number): void {
   render();
 }
 
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  else void document.documentElement.requestFullscreen().catch(() => {});
+}
+
 document.addEventListener("keydown", (e) => {
   if (!show || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-  // On the lineup, Space/Enter belong to the focused button.
-  if ((e.key === " " || e.key === "ArrowRight") && index < LINEUP) {
+  if (e.key === "f" || e.key === "F") return toggleFullscreen();
+  // On the lineup, Space/Enter belong to the focused button. PageDown / PageUp: presenter clickers.
+  if ((e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") && index < LINEUP) {
     e.preventDefault();
-    go(1);
-  } else if (e.key === "ArrowLeft") {
+    if (!e.repeat) go(1); // holding the key must not skip slides
+  } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
     e.preventDefault();
-    go(-1);
+    if (!e.repeat) go(-1);
   }
 });
 

@@ -1,5 +1,4 @@
 import type { DeckError, Photo } from "../../shared/types";
-import { UNSPLASH_HOME_URL } from "../shared/api";
 import { el, safeHref } from "../shared/dom";
 
 const stage = (children: (Node | null)[], cls = "") => el("section", { class: `stage ${cls}`.trim() }, children);
@@ -24,7 +23,7 @@ export interface ErrorActions {
 }
 
 const ERROR_COPY: Record<DeckError["error"] | "no_photos", string> = {
-  unsplash_unavailable: "Unsplash isn't answering right now.",
+  unsplash_unavailable: "Unsplash isn't answering right now. If you just retried, wait a few seconds and try again.",
   not_enough_photos: "Unsplash didn't return enough photos for this talk.",
   no_photos: "None of this deck's photos would load.",
 };
@@ -61,12 +60,12 @@ function link(text: string, url: string): Node {
 }
 
 /** "Photo by {name} on Unsplash", built from text nodes. */
-export function attribution(photo: Photo): HTMLElement {
-  return el("p", { class: "attribution" }, ["Photo by ", link(photo.photographerName, photo.photographerUrl), " on ", link("Unsplash", UNSPLASH_HOME_URL)]);
+export function attribution(photo: Photo, unsplashUrl: string): HTMLElement {
+  return el("p", { class: "attribution" }, ["Photo by ", link(photo.photographerName, photo.photographerUrl), " on ", link("Unsplash", unsplashUrl)]);
 }
 
-export function photoView(img: HTMLImageElement, photo: Photo, n: number, total: number): HTMLElement {
-  return el("section", { class: "stage photo-slide" }, [img, attribution(photo), el("p", { class: "counter", text: `${n} / ${total}` })]);
+export function photoView(img: HTMLImageElement, photo: Photo, unsplashUrl: string, n: number, total: number): HTMLElement {
+  return el("section", { class: "stage photo-slide" }, [img, attribution(photo, unsplashUrl), el("p", { class: "counter", text: `${n} / ${total}` })]);
 }
 
 export function countdownBar(): { node: HTMLElement; set(remaining: number): void } {

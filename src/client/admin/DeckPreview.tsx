@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { EventRecord, Photo, TalkWithDecks } from "../../shared/types";
-import { UNSPLASH_HOME_URL, adminApi } from "../shared/api";
+import { adminApi } from "../shared/api";
+import { safeHref } from "../shared/dom";
 import { Notice, useAction } from "./ui";
 
 /** Smaller Unsplash rendition for the grid (imgix params). */
@@ -15,7 +16,9 @@ export function thumbUrl(url: string): string {
 }
 
 /** Pre-fetched photos for one talk: first slideCount are slides, the rest are spares. Click a thumbnail to swap it. */
-export function DeckPreview({ event, talk, reload }: { event: EventRecord; talk: TalkWithDecks; reload: () => Promise<void> }) {
+export function DeckPreview({ event, unsplashUrl, talk, reload }: {
+  event: EventRecord; unsplashUrl: string; talk: TalkWithDecks; reload: () => Promise<void>;
+}) {
   const [photos, setPhotos] = useState<Photo[] | null>(talk.decks.prefetched);
   const [open, setOpen] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
@@ -114,8 +117,8 @@ export function DeckPreview({ event, talk, reload }: { event: EventRecord; talk:
                 </button>
                 <span class={spare ? "thumb-label spare" : "thumb-label"}>{label}</span>
                 <span class="credit">
-                  Photo by <a href={p.photographerUrl} target="_blank" rel="noopener">{p.photographerName}</a> on{" "}
-                  <a href={UNSPLASH_HOME_URL} target="_blank" rel="noopener">Unsplash</a>
+                  Photo by <a href={safeHref(p.photographerUrl) ?? undefined} target="_blank" rel="noopener">{p.photographerName}</a> on{" "}
+                  <a href={safeHref(unsplashUrl) ?? undefined} target="_blank" rel="noopener">Unsplash</a>
                 </span>
               </li>
             );
