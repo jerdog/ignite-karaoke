@@ -1,4 +1,4 @@
-import type { Prompt } from "./types";
+import { maxTokensFor, type Prompt } from "./types";
 
 export function buildPrompt(input: { topics: string[]; count: number; eventName: string }): Prompt {
   const topics = input.topics.length ? input.topics.join(", ") : "general office and tech life";
@@ -10,5 +10,5 @@ export function buildPrompt(input: { topics: string[]; count: number; eventName:
     `Return a JSON array of objects: { "title": string, "searchTerms": string[] }.\n` +
     `"searchTerms" are 2-3 short, concrete, photographable phrases (e.g. "rubber duck", "traffic jam") ` +
     `that would find fitting stock photos. They must not be the title itself.`;
-  return { system, user };
+  return { system, user, maxTokens: maxTokensFor(input.count) };
 }

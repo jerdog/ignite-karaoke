@@ -25,6 +25,21 @@ describe("parseSuggestions", () => {
     expect(parseSuggestions(text)).toEqual([{ title: "Ok", searchTerms: ["a", "b", "c", "d"] }]);
     expect(parseSuggestions("not json")).toEqual([]);
   });
+  it("recovers complete objects from a truncated array", () => {
+    expect(parseSuggestions('[{"title":"A","searchTerms":["x"]},{"title":"B","searchTe')).toEqual([
+      { title: "A", searchTerms: ["x"] },
+    ]);
+    // braces and brackets inside strings don't confuse the scanner
+    expect(parseSuggestions('```json\n[{"title":"a {b} [c] \\"d\\"","searchTerms":["x"]},{"title":"T')).toEqual([
+      { title: 'a {b} [c] "d"', searchTerms: ["x"] },
+    ]);
+  });
+  it("skips a bracket in prose before the JSON array", () => {
+    expect(parseSuggestions('Here are [5] titles: [{"title":"A","searchTerms":["x"]},{"title":"B","searchTerms":["y"]}]')).toEqual([
+      { title: "A", searchTerms: ["x"] },
+      { title: "B", searchTerms: ["y"] },
+    ]);
+  });
 });
 
 describe("availableProviders", () => {
@@ -64,6 +79,15 @@ describe("generateSuggestions", () => {
     expect(r.suggestions).toHaveLength(2);
     expect(req!.headers.get("x-api-key")).toBe("k");
     expect((await req!.json<{ model: string }>()).model).toBe("claude-haiku-5-5");
+  });
+  it("anthropic max_tokens scales with the requested count", async () => {
+    let body: { max_tokens?: number } = {};
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return json({ content: [{ text: arr }] });
+    }) as unknown as typeof fetch;
+    await generateSuggestions(env({ ANTHROPIC_API_KEY: "k" }), fetchFn, "anthropic", { ...input, count: 30 }, new Set());
+    expect(body.max_tokens).toBe(2600);
   });
   it("falls back with warning when the call throws", async () => {
     const fetchFn = (async () => {
@@ -111,9 +135,19 @@ describe("generateSuggestions", () => {
     expect(url).toContain("/models/m1:generateContent");
   });
   it("workers-ai wire format", async () => {
-    const AI = { run: async () => ({ response: arr }) };
+    let runInput: { max_tokens?: number; messages?: unknown[] } = {};
+    const AI = {
+      run: async (_model: string, i: typeof runInput) => {
+        runInput = i;
+        return { response: arr };
+      },
+    };
     const r = await generateSuggestions(env({ AI }), fetch, "workers-ai", input, new Set());
     expect(r.source).toBe("workers-ai");
     expect(r.suggestions).toHaveLength(2);
+    expect(runInput.messages).toHaveLength(2);
+    expect(runInput.max_tokens).toBe(1024); // floor; the model default (256) truncates
+    await generateSuggestions(env({ AI }), fetch, "workers-ai", { ...input, count: 30 }, new Set());
+    expect(runInput.max_tokens).toBe(2600);
   });
 });

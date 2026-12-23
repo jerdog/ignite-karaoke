@@ -12,7 +12,7 @@ export const callAnthropic: ProviderCall = async (env, prompt, fetchFn) => {
     },
     body: JSON.stringify({
       model: env.ANTHROPIC_MODEL || DEFAULT_ANTHROPIC_MODEL,
-      max_tokens: 1024,
+      max_tokens: prompt.maxTokens,
       system: prompt.system,
       messages: [{ role: "user", content: prompt.user }],
     }),

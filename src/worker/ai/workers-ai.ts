@@ -18,6 +18,8 @@ export const callWorkersAi: ProviderCall = async (env, prompt) => {
           { role: "system", content: prompt.system },
           { role: "user", content: prompt.user },
         ],
+        // Text-generation models default to max_tokens 256, which truncates the JSON array.
+        max_tokens: prompt.maxTokens,
       }),
       timeout,
     ]);
