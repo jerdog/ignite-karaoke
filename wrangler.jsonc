@@ -46,9 +46,15 @@
       // Branch Previews (`npm run deploy:preview`, Workers Builds preview command). Previews inherit
       // nothing from production, so every binding is repeated here, pointed at a separate preview
       // database so a PR can never touch real event data. Keep this database in sync with
-      // wrangler.preview-migrations.jsonc. Access vars are deliberately absent: preview /admin
-      // returns 403 (fail closed) unless you add Access for previews and copy the vars here.
+      // wrangler.preview-migrations.jsonc.
+      // Previews sit behind the account's Previews Access app, so the Worker verifies that app's
+      // tokens. ACCESS_AUD is the `kid` in the Access login redirect for any preview URL.
+      // Forking? Use your own team and AUD, or remove "vars" (preview /admin then returns 403).
       "previews": {
+        "vars": {
+          "ACCESS_TEAM_DOMAIN": "bluedogdev",
+          "ACCESS_AUD": "dde311b0d9f8f14b9b276b82d1648ad0f346884882bc9867e3ebf17a187bcfe6"
+        },
         "d1_databases": [
           {
             "binding": "DB",

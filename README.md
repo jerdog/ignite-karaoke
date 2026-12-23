@@ -109,7 +109,7 @@ The hosted config lives in the `production` environment, so Workers Builds' defa
 | Deploy command | `npm run deploy` |
 | Preview command | `npm run deploy:preview` |
 
-`deploy:preview` applies migrations to the shared preview database (`ignite-karaoke-preview`), then runs `wrangler preview --env production`. Previews never touch production data. They don't get the production Access vars either, so `/admin` on a Preview URL returns 403 unless you copy suitable `ACCESS_*` vars into `env.production.previews.vars`. Preview secrets are separate too: add them with `npx wrangler preview secret put <NAME> --env production`.
+`deploy:preview` applies migrations to the shared preview database (`ignite-karaoke-preview`), then runs `wrangler preview --env production`. Previews never touch production data. Admin on a Preview URL needs its own `ACCESS_*` vars in `env.production.previews.vars`, pointing at the Access app that protects your Previews (Workers → your Worker → Settings → Previews → Access). Its AUD is the `kid` query parameter in the Access login redirect: `curl -sI https://<any-preview-url>/admin`. Without those vars, preview `/admin` returns 403. Preview secrets are separate too: add them with `npx wrangler preview secret put <NAME> --env production`.
 
 ### Protect admin with Cloudflare Access
 
