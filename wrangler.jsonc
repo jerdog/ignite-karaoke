@@ -22,6 +22,7 @@
     "production": {
       // Admin auth when hosted: add ACCESS_TEAM_DOMAIN and ACCESS_AUD here as plain vars, e.g.
       //   "vars": { "ACCESS_TEAM_DOMAIN": "myteam", "ACCESS_AUD": "<Access application AUD tag>" }
+      // UNSPLASH_APP_NAME (your Unsplash application's name, used in the attribution UTM) goes in the same "vars".
       // Do NOT set them in the dashboard: `wrangler deploy` overwrites dashboard plain vars.
       // Until both are set, hosted /admin returns 403.
       // Secrets (ACCESS_KEY, AI keys) go through `wrangler secret put <NAME> --env production`.

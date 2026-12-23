@@ -20,6 +20,7 @@ cp .dev.vars.example .dev.vars
 Edit `.dev.vars`:
 
 - `ACCESS_KEY`: your Unsplash **Access Key** (not the Secret key). Create an app at <https://unsplash.com/oauth/applications>.
+- `UNSPLASH_APP_NAME`: set it to your Unsplash application's name. It is used in the attribution UTM (`utm_source`) on every Unsplash link. Defaults to `ignite_karaoke`. Hosted, add it as a plain var under `env.production.vars` in `wrangler.jsonc`.
 - Optional: uncomment one AI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`) to generate titles. Without one, titles come from a built-in backup pool.
 
 Then:
@@ -39,19 +40,22 @@ Open <http://localhost:8787/admin>. Locally, admin works without login, but only
 4. Open `/show/:eventId` on the projector. Step through the intro, then pick a presenter on the lineup to launch their talk. The lineup shows names only; the title is revealed on the title slide.
 5. On the title slide, press Space to start the clock. Photos advance every `delay` seconds. After the last one comes the end slide, and the talk counts as played.
 
+Use browser fullscreen or kiosk mode on the projector, not the in-page F key. Show and play are separate pages, and in-page fullscreen exits on every page change. Browser fullscreen persists: Ctrl+Cmd+F on macOS, F11 on Windows and Linux. Kiosk mode (for example `chrome --kiosk <url>`) also keeps the URLs off the projector.
+
 Keyboard shortcuts:
 
 | Where | Key | Action |
 | --- | --- | --- |
-| Show | Space / Right arrow | Next intro slide |
-| Show | Left arrow | Previous slide |
-| Play | Space / Right arrow | Start (on the title slide), skip to next slide, leave (on the end slide) |
-| Play | Left arrow | Previous slide |
+| Show | Space / Right arrow / Page Down | Next intro slide |
+| Show | Left arrow / Page Up | Previous slide |
+| Show | F | Toggle fullscreen |
+| Play | Space / Right arrow / Page Down | Start (on the title slide), skip to next slide, leave (on the end slide) |
+| Play | Left arrow / Page Up | Previous slide |
 | Play | P | Pause / resume |
 | Play | F | Toggle fullscreen |
 | Play | Esc | Back to the lineup (does not count as played) |
 
-On the lineup, Space and Enter activate the focused button.
+Presenter clickers send Page Down and Page Up, so they work out of the box. Holding a key down does not skip slides. On the lineup, Space and Enter activate the focused button.
 
 ## Live vs pre-fetched
 
@@ -64,11 +68,12 @@ Any talk can have a pre-fetched deck, even in a live event. If a live fetch fail
 
 ### Unsplash rate limits
 
-Unsplash demo apps get **50 requests per hour**. Budget for it:
+Unsplash demo apps get **50 requests per hour**; production apps get 1000. Unsplash counts every request to `api.unsplash.com` ([API docs](https://unsplash.com/documentation), "Rate limiting"), and the download ping that the API guidelines require for each photo shown goes to that host, so it counts too. Budget for it:
 
-- Each live deck costs 1 request per talk (fetched once, reused on replay), plus 1 download ping per photo shown.
-- Pre-fetching in admin spends requests ahead of time, so do it before the event, spread over several hours if the lineup is big.
-- Before a big hosted event, apply for production access at <https://unsplash.com/developers>.
+- A 20-slide talk costs 1 request for the deck (sometimes a few more, if a search term finds nothing) plus up to 20 download pings, so about 21 requests. On a 50/hour demo key that is roughly 2 talks per hour.
+- A live deck is fetched once and reused on replay; each photo is pinged at most once per talk.
+- Pre-fetching moves the deck request to before the event, but the download pings still happen during the show.
+- Before any real event, apply for production access at <https://unsplash.com/developers>.
 
 ## Hosting on Cloudflare
 
@@ -83,7 +88,8 @@ Set secrets (each command prompts for the value):
 
 ```bash
 npx wrangler secret put ACCESS_KEY --env production
-npx wrangler secret put ANTHROPIC_API_KEY --env production   # optional; likewise OPENAI_API_KEY, GEMINI_API_KEY
+# Optional; likewise OPENAI_API_KEY, GEMINI_API_KEY:
+npx wrangler secret put ANTHROPIC_API_KEY --env production
 ```
 
 Deploy. This builds, applies the remote D1 migrations, then deploys:
