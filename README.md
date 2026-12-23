@@ -98,7 +98,7 @@ Admin is only safe when hosted behind Cloudflare Access.
 
 1. In Cloudflare Zero Trust, create a **self-hosted application** covering the paths `/admin` and `/api/admin` on your Worker's hostname. Add a policy that allows only you.
 2. Note your team name (`myteam` for `myteam.cloudflareaccess.com`) and the application's **AUD tag**.
-3. Set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. They are not secrets. Either add them as `vars` under `env.production` in `wrangler.jsonc`, or set them in the dashboard (`wrangler secret put` also works). Then redeploy.
+3. Set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. They are not secrets, so add them as `vars` under `env.production` in `wrangler.jsonc` (there is a commented example there). Then redeploy. Do not set them in the dashboard: `wrangler deploy` overwrites dashboard-set plain vars with the config, which would bring the 403 back.
 
 How the Worker treats them:
 
