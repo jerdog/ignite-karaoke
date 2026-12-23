@@ -32,7 +32,7 @@
           "binding": "DB",
           "database_name": "ignite-karaoke",
           // Replace with the id printed by `wrangler d1 create ignite-karaoke`.
-          "database_id": "REPLACE_WITH_YOUR_D1_ID",
+          "database_id": "b8d13d9f-f487-4fa2-bcd1-4afa855fe315",
           "migrations_dir": "migrations"
         }
       ],
