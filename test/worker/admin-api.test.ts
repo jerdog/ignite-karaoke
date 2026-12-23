@@ -65,6 +65,23 @@ describe("admin events", () => {
   });
 });
 
+describe("admin CSRF and content type", () => {
+  const post = (headers: Record<string, string>) =>
+    call("/events", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ name: "X" }) });
+  it("rejects cross-site writes", async () => {
+    expect((await post({ Origin: "https://evil.example" })).status).toBe(403);
+    expect((await post({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+  });
+  it("allows same-origin and header-less writes", async () => {
+    expect((await post({ Origin: "http://localhost" })).status).toBe(201);
+    expect((await post({})).status).toBe(201);
+  });
+  it("rejects non-JSON content type", async () => {
+    const res = await call("/events", { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ name: "X" }) });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe("admin logo", () => {
   it("413 on oversize, 415 on non-image, 204 on good", async () => {
     const ev = await createEvent(env.DB, "L");
@@ -72,7 +89,10 @@ describe("admin logo", () => {
     expect((await put(new Uint8Array(1_000_001), "image/png")).status).toBe(413);
     expect((await put(new Uint8Array(10), "text/plain")).status).toBe(415);
     expect((await put(new Uint8Array(0), "image/png")).status).toBe(400);
-    expect((await put(new Uint8Array(10), "image/png")).status).toBe(204);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    expect((await put(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), "image/png")).status).toBe(415);
+    expect((await put(new TextEncoder().encode("<svg onload=alert(1)/>"), "image/svg+xml")).status).toBe(415);
+    expect((await put(png, "image/png")).status).toBe(204);
     const got = (await (await call(`/events/${ev.id}`)).json()) as { event: { hasLogo: boolean } };
     expect(got.event.hasLogo).toBe(true);
     expect((await call(`/events/${ev.id}/logo`, { method: "DELETE" })).status).toBe(204);

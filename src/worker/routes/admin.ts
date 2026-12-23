@@ -17,6 +17,8 @@ const notFound = (c: C) => c.json({ error: "not_found" }, 404);
 const badRequest = (c: C, error: string) => c.json({ error }, 400);
 
 async function readJson(c: C): Promise<unknown | undefined> {
+  const ct = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (ct !== "application/json") return undefined;
   try {
     return await c.req.json();
   } catch {
@@ -27,10 +29,17 @@ async function readJson(c: C): Promise<unknown | undefined> {
 /** Reads and validates a JSON body; returns the value or a ready 400 response. */
 async function body<T>(c: C, parse: (b: unknown) => Parsed<T>): Promise<{ value: T } | { res: Response }> {
   const raw = await readJson(c);
-  if (raw === undefined) return { res: badRequest(c, "invalid JSON body") };
+  if (raw === undefined) return { res: badRequest(c, "JSON body with Content-Type application/json required") };
   const r = parse(raw);
   return r.ok ? { value: r.value } : { res: badRequest(c, r.error) };
 }
+
+const LOGO_MAGIC: Record<string, (b: Uint8Array) => boolean> = {
+  "image/png": (b) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v),
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/gif": (b) => ["GIF87a", "GIF89a"].some((h) => [...h].every((ch, i) => b[i] === ch.charCodeAt(0))),
+  "image/webp": (b) => [..."RIFF"].every((ch, i) => b[i] === ch.charCodeAt(0)) && [..."WEBP"].every((ch, i) => b[8 + i] === ch.charCodeAt(0)),
+};
 
 const isUnique = (err: unknown) => /UNIQUE/i.test(err instanceof Error ? `${err.message} ${String(err.cause ?? "")}` : String(err));
 
@@ -83,12 +92,13 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
     const id = c.req.param("id");
     if (!(await getEvent(c.env.DB, id))) return notFound(c);
     const type = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (!type.startsWith("image/")) return c.json({ error: "unsupported_media_type" }, 415);
+    if (!Object.hasOwn(LOGO_MAGIC, type)) return c.json({ error: "unsupported_media_type" }, 415);
     const declared = Number(c.req.header("content-length") ?? 0);
     if (declared > LIMITS.logoBytes) return c.json({ error: "logo_too_large" }, 413);
     const bytes = await c.req.arrayBuffer();
     if (bytes.byteLength > LIMITS.logoBytes) return c.json({ error: "logo_too_large" }, 413);
     if (bytes.byteLength === 0) return badRequest(c, "empty body");
+    if (!LOGO_MAGIC[type](new Uint8Array(bytes))) return c.json({ error: "unsupported_media_type" }, 415);
     await setLogo(c.env.DB, id, bytes, type);
     return c.body(null, 204);
   });
