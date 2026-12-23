@@ -12,10 +12,12 @@ export interface Talk { id: string; eventId: string; presenterId: string | null;
 export interface Photo { unsplashId: string; url: string; photographerName: string; photographerUrl: string; downloadLocation: string; alt: string | null }
 export interface TitleSuggestion { title: string; searchTerms: string[] }
 export interface TalkWithDecks extends Talk { decks: Record<DeckKind, Photo[] | null> }
-export interface EventDetail { event: EventRecord; presenters: Presenter[]; talks: TalkWithDecks[]; providers: ProviderId[] }
+/** unsplashUrl: Unsplash home link for attribution, with the server's UNSPLASH_APP_NAME UTM. */
+export interface EventDetail { event: EventRecord; presenters: Presenter[]; talks: TalkWithDecks[]; providers: ProviderId[]; unsplashUrl: string }
 export interface ShowResponse { event: { id: string; name: string; slideCount: number; delaySeconds: number; intro: IntroText; hasLogo: boolean };
   presenters: { id: string; name: string; position: number; played: boolean }[] }
-export interface DeckResponse { talkId: string; title: string; slideCount: number; delaySeconds: number; source: DeckKind; photos: Photo[]; backupAvailable: boolean }
+export interface DeckResponse { talkId: string; title: string; slideCount: number; delaySeconds: number; source: DeckKind; photos: Photo[]; backupAvailable: boolean;
+  unsplashUrl: string }
 export interface DeckError { error: "unsplash_unavailable" | "not_enough_photos"; backupAvailable: boolean }
 
 export const LIMITS = {

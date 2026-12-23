@@ -20,7 +20,7 @@ const stub: typeof fetch = async (input) => {
     const i = ++counter;
     return {
       id: `p${i}`, urls: { regular: `https://img/${i}` }, user: { name: `U${i}`, links: { html: `https://unsplash.com/@u${i}` } },
-      links: { download_location: `https://api/dl/${i}` }, alt_description: null,
+      links: { download_location: `https://api.unsplash.com/dl/${i}` }, alt_description: null,
     };
   });
   return new Response(JSON.stringify(photos), { status: 200 });
@@ -42,6 +42,8 @@ describe("admin events", () => {
     const got = (await (await call(`/events/${ev.id}`)).json()) as { event: { slideCount: number; name: string } };
     expect(got.event.slideCount).toBe(8);
     expect(got.event.name).toBe("Conf");
+    const named = (await (await app.request(`http://localhost/api/admin/events/${ev.id}`, undefined, { ...env, UNSPLASH_APP_NAME: "my_app" })).json()) as { unsplashUrl: string };
+    expect(named.unsplashUrl).toBe("https://unsplash.com/?utm_source=my_app&utm_medium=referral");
     expect((await call("/events")).status).toBe(200);
   });
 

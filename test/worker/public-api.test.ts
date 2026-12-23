@@ -25,7 +25,7 @@ const stub: typeof fetch = async (input) => {
     const i = ++counter;
     return {
       id: `p${i}`, urls: { regular: `https://img/${i}` }, user: { name: `U${i}`, links: { html: `https://unsplash.com/@u${i}` } },
-      links: { download_location: `https://api/dl/${i}` }, alt_description: null,
+      links: { download_location: `https://api.unsplash.com/dl/${i}` }, alt_description: null,
     };
   });
   return new Response(JSON.stringify(photos), { status: 200 });
@@ -121,6 +121,15 @@ describe("deck", () => {
     expect(d.title).toBe(title);
   });
 
+  it("includes the Unsplash home link with UNSPLASH_APP_NAME", async () => {
+    const { ev } = await setup();
+    const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
+    const res = await app.request(`http://localhost/api/public/events/${ev.id}/talks/${t.id}/deck`, undefined, { ...env, UNSPLASH_APP_NAME: "my app" }, createExecutionContext());
+    const d = (await res.json()) as { unsplashUrl: string; photos: { photographerUrl: string }[] };
+    expect(d.unsplashUrl).toBe("https://unsplash.com/?utm_source=my%20app&utm_medium=referral");
+    expect(d.photos[0].photographerUrl).toContain("utm_source=my%20app");
+  });
+
   it("fetches live photos once", async () => {
     const { ev } = await setup();
     const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
@@ -136,7 +145,7 @@ describe("deck", () => {
   it("502s on unsplash failure and falls back to prefetched", async () => {
     const { ev } = await setup();
     const t = await createTalk(env.DB, ev.id, { title: "T", searchTerms: ["a"], source: "manual" });
-    const pre = Array.from({ length: 25 }, (_, i) => ({ unsplashId: `s${i}`, url: `https://i/${i}`, photographerName: "n", photographerUrl: "u", downloadLocation: `https://api/dl/s${i}`, alt: null }));
+    const pre = Array.from({ length: 25 }, (_, i) => ({ unsplashId: `s${i}`, url: `https://i/${i}`, photographerName: "n", photographerUrl: "u", downloadLocation: `https://api.unsplash.com/dl/s${i}`, alt: null }));
     await savePhotoSet(env.DB, t.id, "prefetched", pre);
     failStatus = 403;
     const res = await call(`/events/${ev.id}/talks/${t.id}/deck`);

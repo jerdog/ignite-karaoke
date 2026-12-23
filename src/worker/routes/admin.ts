@@ -1,12 +1,12 @@
 import { Hono, type Context } from "hono";
-import { LIMITS, type DeckKind, type Photo, type TalkSource } from "../../shared/types";
+import { LIMITS, type DeckKind, type EventDetail, type Photo, type TalkSource } from "../../shared/types";
 import { availableProviders, generateSuggestions } from "../ai/registry";
 import { createEvent, deleteEvent, getEvent, listEvents, setLogo, updateEvent } from "../db/events";
 import { clearPhotoSet, getPhotoSet, replacePhotoAt, savePhotoSet } from "../db/photos";
 import { listPresenters, replacePresenters } from "../db/presenters";
 import { finishLiveFetch, createTalk, deleteTalk, getTalk, listTalks, updateTalk } from "../db/talks";
 import type { Env } from "../env";
-import { UnsplashError, fetchDeckPhotos } from "../unsplash";
+import { UnsplashError, fetchDeckPhotos, unsplashHomeUrl } from "../unsplash";
 import {
   parseCount, parseEventPatch, parseName, parsePresenterList, parseSearchTerms, parseTalkTitle, type Parsed,
 } from "./admin-validate";
@@ -74,7 +74,8 @@ export function adminRoutes(fetchFn: typeof fetch): Hono<{ Bindings: Env }> {
         decks: { live: await getPhotoSet(c.env.DB, t.id, "live"), prefetched: await getPhotoSet(c.env.DB, t.id, "prefetched") },
       })),
     );
-    return c.json({ event, presenters, talks: withDecks, providers: availableProviders(c.env) });
+    const body: EventDetail = { event, presenters, talks: withDecks, providers: availableProviders(c.env), unsplashUrl: unsplashHomeUrl(appName(c)) };
+    return c.json(body);
   });
 
   r.patch("/events/:id", async (c) => {

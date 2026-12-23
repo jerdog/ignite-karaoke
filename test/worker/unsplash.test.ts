@@ -120,8 +120,19 @@ describe("triggerDownload", () => {
     const fetchFn = (async () => {
       throw new Error("boom");
     }) as typeof fetch;
-    await expect(triggerDownload(fetchFn, "k", "https://x")).resolves.toBeUndefined();
+    await expect(triggerDownload(fetchFn, "k", "https://api.unsplash.com/photos/1/download")).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("never sends the key to a non-Unsplash origin", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fetchFn, calls } = stub(() => json({}));
+    for (const url of ["https://evil.example/dl", "http://api.unsplash.com/photos/1/download", "https://api.unsplash.com.evil.example/x", "not a url"]) {
+      await triggerDownload(fetchFn, "k", url);
+    }
+    expect(calls).toHaveLength(0);
+    expect(warn).toHaveBeenCalledTimes(4);
     warn.mockRestore();
   });
 });

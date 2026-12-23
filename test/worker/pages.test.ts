@@ -20,6 +20,14 @@ const cases: [string, string][] = [
   ["/admin", "/admin/"],
 ];
 
+it("GET / redirects to /admin", async () => {
+  const s = stubEnv();
+  const res = await createApp({ fetchFn: fetch }).request("/", {}, s.env);
+  expect(res.status).toBe(302);
+  expect(res.headers.get("Location")).toBe("/admin");
+  expect(s.requested).toEqual([]);
+});
+
 for (const [path, asset] of cases) {
   it(`GET ${path} serves the ${asset} asset`, async () => {
     const s = stubEnv();

@@ -82,6 +82,17 @@ export async function triggerDownload(
   accessKey: string,
   downloadLocation: string,
 ): Promise<void> {
+  // Only ever send the access key to the Unsplash API.
+  let origin = "";
+  try {
+    origin = new URL(downloadLocation).origin;
+  } catch {
+    // invalid URL: origin stays empty
+  }
+  if (origin !== API) {
+    console.warn("unsplash download trigger skipped: download_location is not on api.unsplash.com");
+    return;
+  }
   try {
     const res = await fetchFn(downloadLocation, { headers: authHeaders(accessKey) });
     if (!res.ok) console.warn(`unsplash download trigger failed: ${res.status}`);

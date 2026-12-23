@@ -6,7 +6,7 @@ import { listPresenters } from "./db/presenters";
 import { assignRandomUnassigned, claimLiveFetch, finishLiveFetch, getLiveFetchFailedAt, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
 import type { Env } from "./env";
 import { isUnique } from "./routes/admin";
-import { UnsplashError, fetchDeckPhotos } from "./unsplash";
+import { UnsplashError, fetchDeckPhotos, unsplashHomeUrl } from "./unsplash";
 
 
 /** Returns the presenter's talk, drawing one if needed. null means the presenter isn't in the event. */
@@ -59,6 +59,7 @@ export async function getDeck(
     source: kind,
     photos,
     backupAvailable: kind === "live" && prefetched !== null,
+    unsplashUrl: unsplashHomeUrl(env.UNSPLASH_APP_NAME ?? "ignite_karaoke"),
   });
 
   if ((source === "prefetched" || event.mode === "prefetched") && prefetched) return respond("prefetched", prefetched);

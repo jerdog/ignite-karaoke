@@ -14,6 +14,7 @@ export interface AppDeps {
 
 export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
+  app.get("/", (c) => c.redirect("/admin", 302));
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.use("/api/admin/*", adminGuard());
   app.use("/api/admin/*", sameOriginGuard());
