@@ -1,12 +1,16 @@
 import { Hono } from "hono";
+import { adminGuard } from "./access";
 import type { Env } from "./env";
+import { adminRoutes } from "./routes/admin";
 
 export interface AppDeps {
   fetchFn: typeof fetch;
 }
 
-export function createApp(_deps: AppDeps): Hono<{ Bindings: Env }> {
+export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
   app.get("/api/health", (c) => c.json({ ok: true }));
+  app.use("/api/admin/*", adminGuard());
+  app.route("/api/admin", adminRoutes(deps.fetchFn));
   return app;
 }
