@@ -64,3 +64,22 @@ export async function markDownloadTriggered(db: D1Database, talkId: string, unsp
     .run();
   return res.meta.changes > 0;
 }
+
+/**
+ * Unsplash ids already stored for any talk in the event, so new decks can avoid reusing them.
+ * `except` leaves out the one set about to be replaced (its photos are being thrown away).
+ */
+export async function listEventPhotoIds(
+  db: D1Database,
+  eventId: string,
+  except?: { talkId: string; kind: DeckKind },
+): Promise<Set<string>> {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT p.unsplash_id FROM photos p JOIN talks t ON t.id = p.talk_id
+       WHERE t.event_id = ?1 AND NOT (p.talk_id IS ?2 AND p.kind IS ?3)`,
+    )
+    .bind(eventId, except?.talkId ?? null, except?.kind ?? null)
+    .all<{ unsplash_id: string }>();
+  return new Set(results.map((r) => r.unsplash_id));
+}

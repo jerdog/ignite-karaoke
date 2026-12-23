@@ -1,7 +1,7 @@
 import { LIMITS, type DeckError, type DeckKind, type DeckResponse, type Talk } from "../shared/types";
 import { backupSuggestions } from "./ai/backup";
 import { getEvent } from "./db/events";
-import { getPhotoSet, savePhotoSetIfAbsent } from "./db/photos";
+import { getPhotoSet, listEventPhotoIds, savePhotoSetIfAbsent } from "./db/photos";
 import { listPresenters } from "./db/presenters";
 import { assignRandomUnassigned, claimLiveFetch, finishLiveFetch, getLiveFetchFailedAt, createTalk, findTalkByPresenter, getTalk, listTalks } from "./db/talks";
 import type { Env } from "./env";
@@ -100,6 +100,7 @@ export async function getDeck(
         terms: talk.searchTerms,
         count: event.slideCount + LIMITS.spares,
         contentFilter: event.contentFilter,
+        exclude: await listEventPhotoIds(env.DB, event.id, { talkId: talk.id, kind: "live" }),
         signal: AbortSignal.timeout(poll.fetchTimeoutMs ?? FETCH_TIMEOUT_MS),
       });
       if (photos.length === 0) {

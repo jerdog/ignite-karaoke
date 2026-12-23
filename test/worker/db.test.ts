@@ -3,7 +3,7 @@ import { newId } from "../../src/worker/ids";
 import { createEvent, getEvent, deleteEvent, updateEvent, listEvents, setLogo, getLogo } from "../../src/worker/db/events";
 import { replacePresenters, listPresenters, setPlayed } from "../../src/worker/db/presenters";
 import { createTalk, getTalk, listTalks, assignRandomUnassigned } from "../../src/worker/db/talks";
-import { savePhotoSet, getPhotoSet } from "../../src/worker/db/photos";
+import { savePhotoSet, getPhotoSet, listEventPhotoIds } from "../../src/worker/db/photos";
 import type { Photo } from "../../src/shared/types";
 
 const db = env.DB;
@@ -112,6 +112,20 @@ describe("photos", () => {
     await savePhotoSet(db, t.id, "live", [photo(1), photo(2), photo(3)]);
     expect(await getPhotoSet(db, t.id, "live")).toEqual([photo(1), photo(2), photo(3)]);
     expect(await getPhotoSet(db, t.id, "prefetched")).toBeNull();
+  });
+
+  it("lists photo ids used across an event, minus the set being replaced", async () => {
+    const e = await createEvent(db, "E");
+    const other = await createEvent(db, "Other");
+    const a = await createTalk(db, e.id, { title: "A", searchTerms: [], source: "ai" });
+    const b = await createTalk(db, e.id, { title: "B", searchTerms: [], source: "ai" });
+    const x = await createTalk(db, other.id, { title: "X", searchTerms: [], source: "ai" });
+    await savePhotoSet(db, a.id, "live", [photo(1), photo(2)]);
+    await savePhotoSet(db, a.id, "prefetched", [photo(3)]);
+    await savePhotoSet(db, b.id, "live", [photo(4), photo(1)]);
+    await savePhotoSet(db, x.id, "live", [photo(9)]);
+    expect([...(await listEventPhotoIds(db, e.id))].sort()).toEqual(["u1", "u2", "u3", "u4"]);
+    expect([...(await listEventPhotoIds(db, e.id, { talkId: a.id, kind: "live" }))].sort()).toEqual(["u1", "u3", "u4"]);
   });
 
   it("deleteEvent cascades", async () => {
